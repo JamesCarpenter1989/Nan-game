@@ -53,7 +53,22 @@ function T(c, o = {}) {
 }
 const rgba = (r, g, b, a) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
 
-export function makeMaterials(ctx) {
+// Wear / grime amount per material, 0 = factory fresh, 1 = heavily weathered. Shared by every area:
+// tune here (or pass overrides to makeMaterials) instead of editing the painters.
+export const WEAR = {
+  plaster: 0.45,    // stains, mould streaks, cracks, peeling on render
+  wallBase: 0.5,    // dark splash band at the foot of walls (vertex shading)
+  wallDecals: 0.4,  // damp / under-window streak / peel decals on buildings
+  concrete: 0.35,   // stains and oil spots on slabs and forecourts (never tyre marks)
+  asphalt: 1.0,     // patches, cracks, oil on the road texture
+  roadDecals: 1.0,  // patch / crack / pothole decals along the roads
+  teak: 0.55,       // grey weathering on boards (grain is kept)
+  rust: 0.5,        // rust on corrugated sheet
+  oldWall: 1.0,     // boundary walls are meant to be old
+};
+
+export function makeMaterials(ctx, wearOpts = {}) {
+  const WR = Object.assign({}, WEAR, wearOpts);
   const R = mulberry(7731), rnd = (a, b) => a + (b - a) * R();
   const an = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
   const M = {};
@@ -65,8 +80,6 @@ export function makeMaterials(ctx) {
     const rc = noiseCanvas(256, 256, R, [150, 150, 150], [245, 245, 245], [64, 20, 6], 20, 2.2), rg = rc.getContext('2d');
     for (let i = 0; i < 5200; i++) { const v = rnd(120, 190); g.fillStyle = rgba(v, v - 3, v - 10, rnd(0.25, 0.7)); const r = rnd(0.8, 2.2); g.fillRect(R() * 1024, R() * 1024, r, r); }
     for (let i = 0; i < 2600; i++) { g.fillStyle = rgba(24, 24, 26, rnd(0.2, 0.55)); g.fillRect(R() * 1024, R() * 1024, 1.6, 1.6); }
-    for (const u of [0.13, 0.37, 0.63, 0.87]) { for (const [G, S, col] of [[g, 1024, '18,18,20'], [rg, 256, '70,70,70']]) { const gr = G.createLinearGradient((u - 0.075) * S, 0, (u + 0.075) * S, 0); gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.5, `rgba(${col},${G === g ? 0.2 : 0.75})`); gr.addColorStop(1, `rgba(${col},0)`); G.fillStyle = gr; G.fillRect((u - 0.075) * S, 0, 0.15 * S, S); } }
-    for (const u of [0.25, 0.75]) { const gr = g.createLinearGradient((u - 0.02) * 1024, 0, (u + 0.02) * 1024, 0); gr.addColorStop(0, 'rgba(8,8,8,0)'); gr.addColorStop(0.5, 'rgba(8,8,8,.2)'); gr.addColorStop(1, 'rgba(8,8,8,0)'); g.fillStyle = gr; g.fillRect((u - 0.02) * 1024, 0, 0.04 * 1024, 1024); }
     for (const [x0, x1] of [[0, 70], [954, 1024]]) { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(x0 ? 1 : 0, 'rgba(176,154,118,.38)'); gr.addColorStop(x0 ? 0 : 1, 'rgba(176,154,118,0)'); g.fillStyle = gr; g.fillRect(x0, 0, 70, 1024); }
     for (const [x, y, w, h, al] of [[600, 240, 190, 300, 0.4], [150, 700, 150, 190, 0.3], [420, 40, 110, 120, 0.34]]) { g.fillStyle = rgba(34, 34, 37, al); g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(14,14,14,.55)'; g.lineWidth = 3; g.strokeRect(x, y, w, h); rg.fillStyle = 'rgba(110,110,110,.8)'; rg.fillRect(x / 4, y / 4, w / 4, h / 4); }
     g.fillStyle = 'rgba(140,134,124,.22)'; g.fillRect(130, 420, 150, 200);
@@ -102,10 +115,9 @@ export function makeMaterials(ctx) {
   {
     const c = noiseCanvas(512, 512, R, [172, 166, 154], [202, 196, 184], [128, 48, 12, 4], 16), g = c.getContext('2d');
     g.strokeStyle = 'rgba(50,48,44,.55)'; g.lineWidth = 2; for (const p of [1, 257]) { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 512); g.moveTo(0, p); g.lineTo(512, p); g.stroke(); }
-    for (let i = 0; i < 30; i++) { g.fillStyle = rgba(46, 42, 38, rnd(0.05, 0.2)); g.beginPath(); g.ellipse(R() * 512, R() * 512, rnd(6, 46), rnd(5, 26), R() * 3, 0, 6.3); g.fill(); }
+    for (let i = 0; i < 30 * WR.concrete; i++) { g.fillStyle = rgba(46, 42, 38, rnd(0.04, 0.12)); g.beginPath(); g.ellipse(R() * 512, R() * 512, rnd(6, 46), rnd(5, 26), R() * 3, 0, 6.3); g.fill(); }
     for (let i = 0; i < 6; i++) { g.strokeStyle = rgba(40, 40, 40, 0.3); g.lineWidth = 1; g.beginPath(); let x = rnd(30, 480), y = rnd(30, 480); g.moveTo(x, y); for (let k = 0; k < 10; k++) { x += rnd(-14, 14); y += rnd(-14, 14); g.lineTo(x, y); } g.stroke(); }
-    for (let i = 0; i < 7; i++) { g.strokeStyle = rgba(30, 30, 32, rnd(0.1, 0.24)); g.lineWidth = rnd(7, 12); g.beginPath(); const x = rnd(40, 470), y = rnd(40, 470); g.moveTo(x, y); g.bezierCurveTo(x + rnd(-120, 120), y + rnd(-60, 60), x + rnd(-160, 160), y + rnd(-160, 160), x + rnd(-220, 220), y + rnd(-220, 220)); g.stroke(); }
-    for (let i = 0; i < 9; i++) { const x = rnd(30, 480), y = rnd(30, 480), r = rnd(8, 22); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(20,18,16,.5)'); gr.addColorStop(1, 'rgba(20,18,16,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (let i = 0; i < 0; i++) { const x = rnd(30, 480), y = rnd(30, 480), r = rnd(8, 22); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(20,18,16,.5)'); gr.addColorStop(1, 'rgba(20,18,16,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     std('conc', { map: T(c, { an }), roughness: 0.86 }, { s: 5 });
   }
   /* ---- weathered render (tinted per building): 5 m; water stains, mould streaks, cracks, peeling paint over brick ---- */
@@ -113,12 +125,13 @@ export function makeMaterials(ctx) {
     const c = noiseCanvas(1024, 1024, R, [222, 216, 205], [253, 251, 246], [320, 110, 36, 10, 4], 9, 1.6), g = c.getContext('2d');
     const hc = noiseCanvas(512, 512, R, [150, 150, 150], [200, 200, 200], [10, 4, 2], 40, 1.4), hg = hc.getContext('2d');
     // blotchy water stains
-    for (let i = 0; i < 46; i++) { const x = R() * 1024, y = R() * 1024, r = rnd(30, 130); const gr = g.createRadialGradient(x, y, r * 0.2, x, y, r); gr.addColorStop(0, rgba(120, 104, 80, rnd(0.03, 0.1))); gr.addColorStop(0.8, rgba(96, 84, 64, rnd(0.05, 0.13))); gr.addColorStop(1, 'rgba(96,84,64,0)'); g.fillStyle = gr; for (const ox of [0, -1024, 1024]) for (const oy of [0, -1024, 1024]) g.fillRect(x - r + ox, y - r + oy, r * 2, r * 2); }
+    const pw = WR.plaster;
+    for (let i = 0; i < 20 + 26 * pw; i++) { const x = R() * 1024, y = R() * 1024, r = rnd(30, 130); const gr = g.createRadialGradient(x, y, r * 0.2, x, y, r); gr.addColorStop(0, rgba(120, 104, 80, rnd(0.03, 0.1) * pw)); gr.addColorStop(0.8, rgba(96, 84, 64, rnd(0.05, 0.13) * pw)); gr.addColorStop(1, 'rgba(96,84,64,0)'); g.fillStyle = gr; for (const ox of [0, -1024, 1024]) for (const oy of [0, -1024, 1024]) g.fillRect(x - r + ox, y - r + oy, r * 2, r * 2); }
     // rain / mould streaks
-    for (let i = 0; i < 170; i++) { const x = R() * 1024, w = rnd(2, 22), y = R() * 1024, l = rnd(60, 520), dark = R() < 0.35; const gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, dark ? rgba(30, 34, 26, rnd(0.1, 0.3)) : rgba(84, 72, 54, rnd(0.05, 0.16))); gr.addColorStop(1, 'rgba(60,54,44,0)'); g.fillStyle = gr; g.fillRect(x, y, w, l); if (y + l > 1024) g.fillRect(x, y - 1024, w, l); }
+    for (let i = 0; i < 170 * pw; i++) { const x = R() * 1024, w = rnd(2, 22), y = R() * 1024, l = rnd(60, 520), dark = R() < 0.3 * pw; const gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, dark ? rgba(40, 44, 34, rnd(0.1, 0.3) * pw) : rgba(84, 72, 54, rnd(0.05, 0.16) * (0.4 + 0.6 * pw))); gr.addColorStop(1, 'rgba(60,54,44,0)'); g.fillStyle = gr; g.fillRect(x, y, w, l); if (y + l > 1024) g.fillRect(x, y - 1024, w, l); }
     // repaint patches and peeled paint showing brick
     for (let i = 0; i < 16; i++) { g.fillStyle = rgba(255, 253, 246, rnd(0.2, 0.5)); g.fillRect(rnd(30, 880), rnd(30, 880), rnd(40, 150), rnd(30, 100)); }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < Math.round(4 * pw - 0.9); i++) {
       const x = rnd(60, 860), y = rnd(500, 900), rx = rnd(16, 34), ry = rnd(12, 26);
       g.save(); g.beginPath(); for (let k = 0; k <= 14; k++) { const an = k / 14 * 6.283, rr = 1 + rnd(-0.3, 0.3); g.lineTo(x + Math.cos(an) * rx * rr, y + Math.sin(an) * ry * rr); } g.closePath(); g.clip();
       g.fillStyle = '#b8ae9c'; g.fillRect(x - 90, y - 70, 180, 140);
@@ -127,7 +140,7 @@ export function makeMaterials(ctx) {
       hg.fillStyle = 'rgba(40,40,40,.9)'; hg.beginPath(); hg.ellipse(x / 2, y / 2, rx / 2, ry / 2, 0, 0, 6.3); hg.fill();
     }
     // hairline cracks with branches
-    for (let i = 0; i < 22; i++) { let x = rnd(40, 980), y = rnd(40, 700); const al = rnd(0.25, 0.55), lw = rnd(0.8, 1.8); g.strokeStyle = rgba(52, 46, 38, al); g.lineWidth = lw; hg.strokeStyle = 'rgba(0,0,0,.9)'; hg.lineWidth = 1.2; g.beginPath(); hg.beginPath(); g.moveTo(x, y); hg.moveTo(x / 2, y / 2); for (let k = 0; k < 14; k++) { x += rnd(-16, 16); y += rnd(6, 34); g.lineTo(x, y); hg.lineTo(x / 2, y / 2); if (R() < 0.22) { const bx = x + rnd(-60, 60), by = y + rnd(10, 50); g.lineTo(bx, by); g.moveTo(x, y); } } g.stroke(); hg.stroke(); }
+    for (let i = 0; i < 22 * pw; i++) { let x = rnd(40, 980), y = rnd(40, 700); const al = rnd(0.25, 0.55) * (0.5 + 0.5 * pw), lw = rnd(0.8, 1.8); g.strokeStyle = rgba(52, 46, 38, al); g.lineWidth = lw; hg.strokeStyle = 'rgba(0,0,0,.9)'; hg.lineWidth = 1.2; g.beginPath(); hg.beginPath(); g.moveTo(x, y); hg.moveTo(x / 2, y / 2); for (let k = 0; k < 14; k++) { x += rnd(-16, 16); y += rnd(6, 34); g.lineTo(x, y); hg.lineTo(x / 2, y / 2); if (R() < 0.22) { const bx = x + rnd(-60, 60), by = y + rnd(10, 50); g.lineTo(bx, by); g.moveTo(x, y); } } g.stroke(); hg.stroke(); }
     std('plaster', { map: T(c, { an }), normalMap: T(normalFrom(hc, 1.6), { srgb: false }), roughness: 0.92 }, { s: 5 });
     M.plaster.normalScale.set(0.6, 0.6);
   }
@@ -148,7 +161,7 @@ export function makeMaterials(ctx) {
       const y = p * PH, v = rnd(-26, 26), gy = R() < 0.25 ? 26 : 0;
       g.fillStyle = rgba(168 + v - gy, 122 + v * 0.8 - gy * 0.3, 84 + v * 0.6 + gy * 0.3, 1); g.fillRect(0, y, 512, PH);
       for (let i = 0; i < 90; i++) { g.strokeStyle = rgba(70, 40, 22, rnd(0.08, 0.3)); g.lineWidth = rnd(0.3, 1.2); const yy = y + rnd(3, PH - 3); g.beginPath(); g.moveTo(0, yy); for (let x = 0; x <= 512; x += 64) g.lineTo(x, yy + rnd(-2, 2)); g.stroke(); }
-      for (let i = 0; i < 3; i++) { g.fillStyle = rgba(180, 176, 160, rnd(0.08, 0.22)); g.fillRect(R() * 512, y + 2, rnd(30, 120), PH - 6); }
+      for (let i = 0; i < 3; i++) { g.fillStyle = rgba(180, 176, 160, rnd(0.08, 0.22) * WR.teak * 1.6); g.fillRect(R() * 512, y + 2, rnd(30, 120), PH - 6); }
       if (R() < 0.5) { const kx = rnd(30, 480), ky = y + rnd(10, PH - 10); g.fillStyle = 'rgba(50,26,12,.75)'; g.beginPath(); g.ellipse(kx, ky, rnd(4, 8), rnd(2.5, 4), 0, 0, 6.3); g.fill(); g.strokeStyle = 'rgba(60,34,18,.4)'; g.lineWidth = 0.8; for (let q = 1; q < 4; q++) { g.beginPath(); g.ellipse(kx, ky, 8 + q * 5, 4 + q * 2, 0, 0, 6.3); g.stroke(); } }
       const jx = rnd(40, 470); g.fillStyle = 'rgba(20,10,6,.7)'; g.fillRect(jx, y, 2, PH); g.fillStyle = 'rgba(30,20,14,.8)'; g.fillRect(jx - 7, y + PH / 2, 3, 3); g.fillRect(jx + 7, y + PH / 2, 3, 3);
       g.fillStyle = 'rgba(14,8,4,.85)'; g.fillRect(0, y + PH - 3, 512, 3); g.fillStyle = 'rgba(255,230,190,.12)'; g.fillRect(0, y, 512, 2);
@@ -162,10 +175,10 @@ export function makeMaterials(ctx) {
     for (let x = 0; x < 256; x++) { const s = Math.sin(x / 256 * 16 * 6.2832); const v = 196 + s * 34; g.fillStyle = rgba(v, v, v - 3, 1); g.fillRect(x, 0, 1, 512); }
     for (let x = 0; x < 128; x++) { const v = (Math.sin(x / 128 * 16 * 6.2832) * 0.5 + 0.5) * 255; hg.fillStyle = rgba(v, v, v, 1); hg.fillRect(x, 0, 1, 8); }
     const f = fbm(256, 512, R, [80, 30, 10]), im = g.getImageData(0, 0, 256, 512), d = im.data;
-    for (let i = 0; i < 256 * 512; i++) { const r = Math.max(0, f[i] - 0.47) * 5; const k = Math.min(0.9, r); d[i * 4] = d[i * 4] * (1 - k) + 150 * k; d[i * 4 + 1] = d[i * 4 + 1] * (1 - k) + 84 * k; d[i * 4 + 2] = d[i * 4 + 2] * (1 - k) + 46 * k; }
+    for (let i = 0; i < 256 * 512; i++) { const r = Math.max(0, f[i] - (0.62 - 0.15 * WR.rust)) * 5; const k = Math.min(0.9, r) * (0.4 + 0.6 * WR.rust); d[i * 4] = d[i * 4] * (1 - k) + 150 * k; d[i * 4 + 1] = d[i * 4 + 1] * (1 - k) + 84 * k; d[i * 4 + 2] = d[i * 4 + 2] * (1 - k) + 46 * k; }
     g.putImageData(im, 0, 0);
     g.fillStyle = 'rgba(30,26,22,.5)'; g.fillRect(0, 0, 256, 4);
-    for (let i = 0; i < 40; i++) { const x = R() * 256, l = rnd(30, 300); const gr = g.createLinearGradient(0, 4, 0, 4 + l); gr.addColorStop(0, rgba(120, 66, 34, rnd(0.2, 0.55))); gr.addColorStop(1, 'rgba(120,66,34,0)'); g.fillStyle = gr; g.fillRect(x, 4, rnd(2, 7), l); }
+    for (let i = 0; i < 40; i++) { const x = R() * 256, l = rnd(30, 300); const gr = g.createLinearGradient(0, 4, 0, 4 + l); gr.addColorStop(0, rgba(120, 66, 34, rnd(0.2, 0.55) * (0.3 + 0.7 * WR.rust))); gr.addColorStop(1, 'rgba(120,66,34,0)'); g.fillStyle = gr; g.fillRect(x, 4, rnd(2, 7), l); }
     for (let i = 0; i < 14; i++) { g.fillStyle = rgba(40, 38, 34, rnd(0.05, 0.16)); g.fillRect(0, R() * 512, 256, rnd(10, 60)); }
     std('corr', { map: T(c, { an }), normalMap: T(normalFrom(hc, 3.5), { srgb: false }), roughness: 0.6, metalness: 0.3 }, { s: 1.2 });
     M.corr.userData.uv = [1.2, 2.4];
@@ -390,8 +403,8 @@ export function makeMaterials(ctx) {
     at(9, () => { blob(64, 64, 60, 56, 'rgba(40,34,28,.4)'); blob(50, 76, 30, 26, 'rgba(40,34,28,.3)'); });
     at(10, () => { g.fillStyle = 'rgba(238,236,226,.9)'; g.beginPath(); g.moveTo(64, 6); g.lineTo(100, 50); g.lineTo(76, 50); g.lineTo(76, 122); g.lineTo(52, 122); g.lineTo(52, 50); g.lineTo(28, 50); g.fill(); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 160; i++) { g.fillRect(rnd(20, 108), rnd(4, 124), rnd(1, 5), rnd(1, 5)); } g.globalCompositeOperation = 'source-over'; });
     at(11, () => { for (const x of [44, 84]) { const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(12,12,12,0)'); gr.addColorStop(0.5, 'rgba(12,12,12,.6)'); gr.addColorStop(1, 'rgba(12,12,12,0)'); g.fillStyle = gr; g.fillRect(x - 6, 0, 12, 128); } });
-    at(12, () => { for (let i = 0; i < 16; i++) { const x = rnd(6, 118), w = rnd(3, 12), l = rnd(40, 124); const gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, rgba(28, 32, 24, rnd(0.35, 0.7))); gr.addColorStop(1, 'rgba(28,32,24,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, l); } });
-    at(13, () => { const gr = g.createLinearGradient(0, 20, 0, 128); gr.addColorStop(0, 'rgba(44,48,34,0)'); gr.addColorStop(0.6, 'rgba(44,48,34,.4)'); gr.addColorStop(1, 'rgba(34,40,28,.75)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 128); for (let x = 0; x <= 128; x += 8) g.lineTo(x, rnd(18, 70)); g.lineTo(128, 128); g.fill(); g.globalCompositeOperation = 'destination-out'; for (const x0 of [0, 108]) { const e = g.createLinearGradient(x0, 0, x0 + 20, 0); e.addColorStop(x0 ? 0 : 1, 'rgba(0,0,0,0)'); e.addColorStop(x0 ? 1 : 0, 'rgba(0,0,0,1)'); g.fillStyle = e; g.fillRect(x0, 0, 20, 128); } g.globalCompositeOperation = 'source-over'; });
+    at(12, () => { for (let i = 0; i < 16; i++) { const x = rnd(6, 118), w = rnd(3, 12), l = rnd(40, 124); const gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, rgba(48, 50, 40, rnd(0.2, 0.42))); gr.addColorStop(1, 'rgba(48,50,40,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, l); } });
+    at(13, () => { const gr = g.createLinearGradient(0, 20, 0, 128); gr.addColorStop(0, 'rgba(44,48,34,0)'); gr.addColorStop(0.6, 'rgba(54,56,42,.2)'); gr.addColorStop(1, 'rgba(44,48,36,.42)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 128); for (let x = 0; x <= 128; x += 8) g.lineTo(x, rnd(18, 70)); g.lineTo(128, 128); g.fill(); g.globalCompositeOperation = 'destination-out'; for (const x0 of [0, 108]) { const e = g.createLinearGradient(x0, 0, x0 + 20, 0); e.addColorStop(x0 ? 0 : 1, 'rgba(0,0,0,0)'); e.addColorStop(x0 ? 1 : 0, 'rgba(0,0,0,1)'); g.fillStyle = e; g.fillRect(x0, 0, 20, 128); } g.globalCompositeOperation = 'source-over'; });
     at(14, () => { g.save(); g.beginPath(); for (let k = 0; k <= 16; k++) { const an = k / 16 * 6.283, rr = rnd(0.6, 1); g.lineTo(64 + Math.cos(an) * 54 * rr, 64 + Math.sin(an) * 40 * rr); } g.closePath(); g.clip(); g.fillStyle = '#a89c88'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 12) for (let x = -14 + ((y / 12) % 2) * 13; x < 128; x += 26) { const v = rnd(-18, 18); g.fillStyle = rgba(178 + v, 108 + v * 0.6, 82 + v * 0.4, 1); g.fillRect(x + 1, y + 1, 24, 10); } g.restore(); });
     at(15, () => { for (let i = 0; i < 9; i++) { const x = rnd(10, 114), w = rnd(3, 9), l = rnd(50, 124); const gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, rgba(128, 66, 28, rnd(0.45, 0.8))); gr.addColorStop(1, 'rgba(128,66,28,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, l); } });
     const m = std('decal', { map: T(c, { rep: false, an }), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, { cast: false, order: 2 });
@@ -423,5 +436,5 @@ export function makeMaterials(ctx) {
     M.glow = new THREE.MeshBasicMaterial({ map: T(c, { rep: false }), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, side: THREE.DoubleSide });
     M.glow.name = 'glow'; M.glow.userData.cast = false; M.glow.userData.order = 3;
   }
-  return { M, CUT, FA, SG, DC, PAL };
+  return { M, CUT, FA, SG, DC, PAL, WR };
 }

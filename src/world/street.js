@@ -46,10 +46,10 @@ function makeRoad(name, w, pw, p) {
 export function buildStreet(ctx) {
   const R = mulberry(20261222), rnd = (a, b) => a + (b - a) * R(), pick = (a) => a[(R() * a.length) | 0];
   const K = makeKit();
-  const { M, CUT, FA, SG, DC, PAL } = makeMaterials(ctx);
+  const { M, CUT, FA, SG, DC, PAL, WR } = makeMaterials(ctx); K.grime = WR.wallBase;
   const cols = [], zones = [];
   const col = (x, z, w, d, ry = 0) => { const c = { x, z, hw: w / 2, hd: d / 2, ry }; ctx.colliders.push(c); cols.push(c); return c; };
-  const W = { ctx, K, M, CUT, FA, SG, DC, PAL, R, rnd, pick, col, spots: [], zones, zone(x0, z0, x1, z1) { zones.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: Math.abs(x1 - x0) / 2, hd: Math.abs(z1 - z0) / 2, ry: 0 }); } };
+  const W = { wear: WR, ctx, K, M, CUT, FA, SG, DC, PAL, R, rnd, pick, col, spots: [], zones, zone(x0, z0, x1, z1) { zones.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: Math.abs(x1 - x0) / 2, hd: Math.abs(z1 - z0) / 2, ry: 0 }); } };
   const B = W.B = makeBuildings(W), P = W.P = makeProps(W); W.spill = P.spill;
 
   /* ---------------- roads ---------------- */
@@ -132,7 +132,8 @@ export function buildStreet(ctx) {
     for (const r of [PH, MW]) {
       const [s0, s1] = r === PH ? [sPH(-140), sPH(-420)] : [sMW(-150), sMW(110)];
       for (let s = s0 + 4; s < s1; s += rnd(5, 11)) {
-        const k = pick(['patch', 'crack', 'crack', 'tar', 'stain', 'pothole', 'crack', 'oil', 'manhole', 'tar']), off = rnd(-3.6, 3.6), a = r.at(s, off);
+        if (R() > WR.roadDecals) continue;
+        const k = pick(['patch', 'crack', 'crack', 'patch', 'stain', 'pothole', 'crack', 'manhole', 'crack']), off = rnd(-3.6, 3.6), a = r.at(s, off);
         if (roadGap(a.x, a.z, r) < 1.5 && k === 'patch') continue;
         const sz = k === 'manhole' ? [0.8, 0.8] : k === 'pothole' ? [rnd(0.7, 1.2), rnd(0.6, 1)] : k === 'patch' ? [rnd(1.4, 2.8), rnd(1.6, 4)] : [rnd(1.6, 3.2), rnd(1.6, 3.2)];
         K.decal(M.decal, DC[k], a.x, a.z, sz[0], sz[1], k === 'patch' || k === 'manhole' ? a.ry : R() * 6.28, r === PH ? 0.045 : 0.03);

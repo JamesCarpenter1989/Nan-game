@@ -76,7 +76,7 @@ export function makeBuildings(W) {
     } else if (cell) {
       const small = cell === 'louvre', w = small ? 0.75 : (o.ww || 1.15), h = small ? 0.6 : (o.wh || 1.35), y = y0 + (small ? 1.75 : 0.95);
       K.quad(M.fac, w, h, cx, y + h / 2, fd + (o.nosill ? 0.03 : 0.065), { P: Pf, uv: FA[cell] });
-      if (!o.nosill) { K.box(o.frameMat || M.plaster, w + 0.14, h + 0.14, 0.06, cx, y - 0.07, fd, { P: Pf, c: trim }); if (!small && o.streak !== false) K.quad(M.decal, w + 0.2, rnd(0.6, 1.1), cx, y - 0.6, fd + 0.012, { P: Pf, uv: DC[o.rusty ? 'rust' : 'streak'], c: 0xffffff }); }
+      if (!o.nosill) { K.box(o.frameMat || M.plaster, w + 0.14, h + 0.14, 0.06, cx, y - 0.07, fd, { P: Pf, c: trim }); if (!small && o.streak !== false && R() < W.wear.wallDecals) K.quad(M.decal, w + 0.2, rnd(0.6, 1.1), cx, y - 0.6, fd + 0.012, { P: Pf, uv: DC[o.rusty ? 'rust' : 'streak'], c: 0xffffff }); }
       if (!small && !o.nosill) { K.box(M.plaster, w + 0.22, 0.07, 0.14, cx, y - 0.07, fd + 0.07, { P: Pf, c: trim }); if (o.hood) K.box(M.plaster, w + 0.3, 0.06, 0.28, cx, y + h + 0.04, fd + 0.14, { P: Pf, c: trim }); }
     }
   };
@@ -119,7 +119,7 @@ export function makeBuildings(W) {
           }
         }
         B.row(Pf, fw, fd + jj, y0, items, sh, { trim, wc: f ? uc : wc, hood: o.hood && !far, nosill: far, streak: (f ? um : wm) === M.plaster });
-        if (!far && f === 0 && wm === M.plaster && !o.stilts) { const nD = Math.max(1, Math.round(fw / 4)); for (let i = 0; i < nD; i++) { const k = R(); if (k < 0.7) K.quad(M.decal, rnd(1.6, 3.2), rnd(0.6, 1.3), rnd(-fw / 2 + 1, fw / 2 - 1), 0.5, fd + 0.012, { P: Pf, uv: DC.damp }); else if (k < 0.85 && fi !== 0) K.quad(M.decal, rnd(0.7, 1.4), rnd(0.5, 1), rnd(-fw / 2 + 1, fw / 2 - 1), rnd(0.6, 2.4), fd + 0.012, { P: Pf, uv: DC.peel }); } }
+        if (!far && f === 0 && wm === M.plaster && !o.stilts) { const nD = Math.max(1, Math.round(fw / 4)); for (let i = 0; i < nD; i++) { const k = R() / Math.max(0.05, W.wear.wallDecals * 1.4); if (k < 0.7) K.quad(M.decal, rnd(1.6, 3.2), rnd(0.6, 1.3), rnd(-fw / 2 + 1, fw / 2 - 1), 0.5, fd + 0.012, { P: Pf, uv: DC.damp }); else if (k < 0.78 && fi !== 0) K.quad(M.decal, rnd(0.7, 1.4), rnd(0.5, 1), rnd(-fw / 2 + 1, fw / 2 - 1), rnd(0.6, 2.4), fd + 0.012, { P: Pf, uv: DC.peel }); } }
       }
     });
     // roof

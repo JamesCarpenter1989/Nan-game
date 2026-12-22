@@ -236,7 +236,7 @@ export function buildPlaces(W) {
     archWall(cA.x, cA.z, cB.x, cB.z, []);
     blockWall(-47.2, -338.4, cB.x, cB.z - 0.2, 2.0, 0xd8d2c4); blockWall(-47.4, -338.4, -47.4, -262.6, 2.2, 0xd8d2c4); blockWall(-47.4, -262.5, -16.4, -262.5, 2.0, 0xdcd6c8);
     // driveway aprons over the footpath
-    for (const [z0, z1] of [[-317.4, -306.2], [-280.3, -269.2]]) { const xk = W.pk((z0 + z1) / 2, -4.52).x; K.flat(M.conc, xk - 3.6, z0, xk, z1, 0.1, { c: 0xc8c2b4 }); K.decal(M.decal, DC.skid, xk - 6, (z0 + z1) / 2, 4, 9, PI / 2, 0.05); }
+    for (const [z0, z1] of [[-317.4, -306.2], [-280.3, -269.2]]) { const xk = W.pk((z0 + z1) / 2, -4.52).x; K.flat(M.conc, xk - 3.6, z0, xk, z1, 0.1, { c: 0xc8c2b4 }); }
     // ---- canopy ----
     {
       const Pm = M4(-26, 0, -299, 0), H = 5.2;
@@ -294,7 +294,7 @@ export function buildPlaces(W) {
       const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pm);
       { const p = at(-4.4, -2); P.barrel(p.x, p.z, 0x2a5fa8); P.barrel(p.x + 0.65, p.z + 0.1, RED); P.barrel(p.x + 0.3, p.z + 0.7, 0x2a5fa8); } { const p = at(4.5, 1.6); P.tyres(p.x, p.z, 5); P.tyres(p.x + 0.7, p.z + 0.2, 3); }
       for (const lx of [-2.6, 2.6]) P.lampBox('white', 1.2, 0.05, 0.14, lx, 3.5, 0.5, { P: Pm });
-      { const p = at(0, 2); P.pool(p.x, p.z, 7, 0xe8f0ff, 0.6); K.decal(M.decal, DC.oil, p.x + 1.5, p.z + 1, 2.6, 2.2, 0.4, 0.04); K.decal(M.decal, DC.oil, p.x + 0.5, p.z - 2.5, 2, 1.6, 1.4, 0.04); }
+      { const p = at(0, 2); P.pool(p.x, p.z, 7, 0xe8f0ff, 0.6); }
       col(-33.7, -270.2, 0.4, 10.4, 0); col(-31, -275.4, 5.6, 0.3, 0); col(-31, -265, 5.6, 0.3, 0);
     }
     // ---- price pylon (plain boards, no brand name) ----
@@ -325,7 +325,7 @@ export function buildPlaces(W) {
     }
     // forecourt details
     P.car(-29.6, -297.2, PI + 0.03, 'pickup', 0x3a3e44); P.scooter(-22.6, -301.4, 0.1, 0xc62a2a);
-    for (const [x, z, w, d, r] of [[-22.5, -296, 2.4, 2, 0.3], [-29.8, -302, 3, 2.2, 1.2], [-20, -310, 2.6, 2, 2], [-33, -288, 3, 2.6, 0.8], [-18, -276, 4, 3, 0.2]]) K.decal(M.decal, DC[R() < 0.5 ? 'oil' : 'stain'], x, z, w, d, r, 0.04);
+    for (const [x, z] of [[-27.2, -297.2], [-24.8, -300.6], [-27.1, -301.3]]) K.decal(M.decal, DC.oil, x, z, 0.55, 0.45, R() * 6, 0.04); // a few small oil drops at the pumps only
     K.decal(M.decal, DC.arrow, -16.5, -311.8, 1.2, 2.6, -PI / 2, 0.04, 0xf2e8c0);
     K.decal(M.decal, DC.arrow, -16.5, -274.6, 1.2, 2.6, PI / 2, 0.04, 0xf2e8c0);
     for (const [x, z] of [[-45, -330], [-45, -268]]) { K.cyl(M.metal, 0.07, 0.11, 7.5, x, 0, z, { n: 6, c: 0x9aa0a2 }); P.lampBox('white', 0.7, 0.12, 0.4, x + 0.5, 7.5, z); P.halo(x + 0.5, 7.4, z, 1.0, 0xeef4ff, 0.8); P.pool(x + 6, z, 9, 0xe8f0ff, 0.4); col(x, z, 0.3, 0.3, 0); }

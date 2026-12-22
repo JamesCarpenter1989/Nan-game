@@ -66,6 +66,7 @@ export function makeKit() {
   const buckets = new Map();
   let far = 0;
   const K = {
+    grime: 1, // multiplier on the dark band at the foot of walls (set from WEAR.wallBase)
     setFar(f) { far = f ? 1 : 0; },
     get isFar() { return far; },
     // run fn with shadow casting off (small clutter)
@@ -95,7 +96,7 @@ export function makeKit() {
     },
     // box wall with darker grime band at its base and a faint one under the top
     wall(mat, w, h, d, x, y, z, o = {}) {
-      const gr = o.g == null ? 0.38 : o.g, yb = Math.min(0.75, h * 0.3), r = o.r == null ? Math.min(0.08, Math.min(w, d) * 0.24) : o.r;
+      const gr = (o.g == null ? 0.38 : o.g) * K.grime, yb = Math.min(0.75, h * 0.3), r = o.r == null ? Math.min(0.08, Math.min(w, d) * 0.24) : o.r;
       const low = h < 1.7, g = softBox(w, h, d, Math.max(0.012, r), o.s || mat.userData.s || 1, low ? [] : [yb]);
       shade(g, (px, py) => py < 0.01 ? 1 - gr * (low ? 0.75 : 1) : py > h - 0.2 ? 0.95 : 1);
       K.add(g, mat, M4(x, y, z, o.ry, o.P, o.rx, o.rz), o.c);
