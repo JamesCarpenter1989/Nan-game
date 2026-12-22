@@ -13,12 +13,24 @@ export function makeProps(W) {
   const GREENS = [0x7fa348, 0x6f9440, 0x5c8540, 0x8aa550, 0x557c3c, 0x76963a];
   function blob(x, y, z, r, c, sy = 0.78, detail = 1) {
     const g = new THREE.IcosahedronGeometry(r, detail); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i); const h = Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453; const f = 0.86 + 0.28 * (h - Math.floor(h)); p.setXYZ(i, px * f, py * f * sy, pz * f); }
+    for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i); const h = Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453; const f = 0.93 + 0.14 * (h - Math.floor(h)); p.setXYZ(i, px * f, py * f * sy, pz * f); }
     g.computeVertexNormals(); metricUV(g, 3);
     { const n = g.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i) / sy, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
     shade(g, (px, py, pz, ny) => 0.5 + 0.62 * Math.max(0, ny * 0.5 + 0.5) * (0.85 + 0.3 * Math.abs(Math.sin(px * 3.1 + pz * 2.3))));
     K.add(g, M.leaf, M4(x, y, z, R() * 6), c);
+    if (detail > 0 && r > 0.9) { // leaf sprays breaking up the silhouette
+      const nC = 11, v = new THREE.Vector3();
+      for (let i = 0; i < nC; i++) {
+        const a = i / nC * 6.283 + rnd(-0.3, 0.3), el = rnd(-0.35, 1.1); v.set(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
+        const sz = r * rnd(1.0, 1.4), q = new THREE.PlaneGeometry(sz, sz); rectUV(q, CUT.spray);
+        q.applyMatrix4(M4(0, 0, 0, -a + PI / 2 + rnd(-0.5, 0.5), null, rnd(-0.6, 0.2), R() * 6.28));
+        const n = q.attributes.normal; for (let k = 0; k < n.count; k++) n.setXYZ(k, v.x, Math.max(0.2, v.y), v.z);
+        const f = 0.5 + 0.62 * Math.max(0, v.y * 0.5 + 0.5); _tc.set(c).multiplyScalar(f * 1.05);
+        K.add(q, M.cut, M4(x + v.x * r * 0.8, y + v.y * r * 0.8 * sy, z + v.z * r * 0.8), _tc);
+      }
+    }
   }
+  const _tc = new THREE.Color();
   // curved leaf strip from a cut-atlas cell, rising at el0 and drooping
   function leafStrip(cell, base, yaw, len, w, el0, droop, c, segs = 4) {
     const pos = [], uv = [], idx = [], r = CUT[cell];
@@ -43,7 +55,7 @@ export function makeProps(W) {
     const kind = o.kind || 'mango', c = o.c || pick(GREENS), lean = rnd(-0.12, 0.12), th = (kind === 'rain' ? 4.2 : 3.0) * s * rnd(0.85, 1.15);
     const top = V(x + lean * th, th, z + rnd(-0.1, 0.1) * th);
     K.rod(M.bark, V(x, 0, z), top, 0.2 * s, { r2: 0.13 * s, n: 6, c: 0x8a7a68 });
-    const n = o.n || (kind === 'rain' ? 7 : 5), spread = (kind === 'rain' ? 2.6 : 1.5) * s;
+    const n = o.n || (o.far ? 4 : kind === 'rain' ? 7 : 5), spread = (kind === 'rain' ? 2.6 : 1.5) * s;
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.283 + rnd(-0.4, 0.4), d = i === 0 ? 0 : spread * rnd(0.6, 1.1), r = rnd(1.3, 2.0) * s * (kind === 'rain' ? 1.15 : 1);
       const bx = top.x + Math.cos(a) * d, bz = top.z + Math.sin(a) * d, by = th + rnd(0.5, 1.9) * s + (i === 0 ? 0.9 * s : 0);
@@ -73,11 +85,11 @@ export function makeProps(W) {
     for (let i = 0; i < 12; i++) leafStrip('frond', V(x, 0.7 * s, z), i / 12 * 6.283 + rnd(-0.15, 0.15), 1.5 * s, 0.5 * s, 0.75 + (i % 2) * 0.3, 1.2, 0x7fa04a, 3);
   };
   // crossed-quad shrub from an atlas cell
-  P.bush = (x, z, w = 1.2, h = 1, cell = 'bush', c = 0xffffff, y = 0) => {
+  P._bush = (x, z, w = 1.2, h = 1, cell = 'bush', c = 0xffffff, y = 0) => {
     const a = R() * PI; for (let i = 0; i < 2; i++) K.quad(M.cut, w, h, x, y + h / 2, z, { ry: a + i * PI / 2, uv: CUT[cell], c });
   };
   const POTS = [[0xb5623c, 'terracotta'], [0x8c4a2c, 'brown'], [0x3d5f8a, 'blue'], [0xb9b4a8, 'concrete'], [0x2c2c2c, 'tyre'], [0x8a3a2a, 'red']];
-  P.pot = (x, z, s = 1, cell) => {
+  P._pot = (x, z, s = 1, cell) => {
     const [pc] = pick(POTS), r = 0.22 * s, h = 0.36 * s;
     K.cyl(M.paint, r, r * 0.72, h, x, 0, z, { n: 7, c: pc });
     const k = cell || pick(['fern', 'fern', 'bush', 'flower']);
@@ -125,9 +137,9 @@ export function makeProps(W) {
       const pt = (p, ox, y, oz = 0) => V(ox, y, oz).applyMatrix4(M4(p.x, 0, p.z, p.ry));
       for (const ox of [-0.8, 0.8]) K.cable(M.wire, pt(a, ox, a.h - 0.26, 0.12), pt(b, ox, b.h - 0.26, 0.12), 0.35, 0.013, 5);
       K.cable(M.wire, pt(a, 0, a.h + 0.2), pt(b, 0, b.h + 0.2), 0.35, 0.013, 5);
-      for (let k = 0; k < 4; k++) K.cable(M.wire, pt(a, 0.36, a.h - 2.65 + k * 0.28), pt(b, 0.36, b.h - 2.65 + k * 0.28), 0.5 + k * 0.05, 0.016, 6);
+      for (let k = 0; k < 4; k++) K.cable(M.wire, pt(a, 0.36, a.h - 2.65 + k * 0.28), pt(b, 0.36, b.h - 2.65 + k * 0.28), 0.5 + k * 0.05, 0.016, 5);
       const nT = o.tele == null ? 4 : o.tele;
-      for (let k = 0; k < nT; k++) K.cable(M.wire, pt(a, -0.12 + k * 0.07, 5.5 - k * 0.2), pt(b, -0.12 + k * 0.07, 5.5 - k * 0.2), 0.75 + k * 0.22 + rnd(0, 0.25), k === 0 ? 0.045 : 0.026, 8);
+      for (let k = 0; k < nT; k++) K.cable(M.wire, pt(a, -0.12 + k * 0.07, 5.5 - k * 0.2), pt(b, -0.12 + k * 0.07, 5.5 - k * 0.2), 0.75 + k * 0.22 + rnd(0, 0.25), k === 0 ? 0.045 : 0.026, 6);
       if (nT && R() < 0.5) { const t = pt(a, -0.25, 5.1, 0.5); const g = new THREE.TorusGeometry(0.3, 0.03, 4, 12); K.add(g, M.wire, M4(t.x, t.y, t.z, a.ry + PI / 2)); }
     }
   };
@@ -162,13 +174,13 @@ export function makeProps(W) {
     K.cyl(M.metal, 0.55, 0.55, 1.5, x, hTower + 0.06, z, { n: 12, c: 0xc8ccd0 }); K.cone(M.metal, 0.56, 0.22, x, hTower + 1.56, z, { n: 12, c: 0xc8ccd0 });
     col(x, z, 1.3, 1.3, 0);
   };
-  P.jar = (x, z, s = 1) => K.sph(M.paint, 0.36 * s, x, 0.38 * s, z, { n: 9, m: 6, sc: [1, 1.15, 1], c: pick([0x7a4a2c, 0x8c5a34, 0x5a3a24]) });
-  P.barrel = (x, z, c = 0x2a5fa8) => { K.cyl(M.paint, 0.29, 0.29, 0.9, x, 0, z, { n: 9, c }); };
-  P.bin = (x, z, ry = 0, c = 0x2f7a3a) => { K.box(M.paint, 0.55, 0.95, 0.6, x, 0.06, z, { ry, c }); K.box(M.paint, 0.6, 0.06, 0.66, x, 1.01, z, { ry, c: 0x24602c }); };
-  P.gasBottles = (x, z, n = 2) => { for (let i = 0; i < n; i++) { const c = pick([0x3d6fc7, 0xf2c14e, 0x8a4a2a, 0xd8d4c8]); K.cyl(M.paint, 0.15, 0.15, 0.62, x + i * 0.36, 0, z, { n: 8, c }); K.sph(M.paint, 0.15, x + i * 0.36, 0.62, z, { n: 8, m: 4, half: true, c }); K.cyl(M.metal, 0.07, 0.07, 0.12, x + i * 0.36, 0.76, z, { n: 6, open: true, c: 0x888888 }); } };
-  P.chair = (x, z, ry, c = 0xc8322a) => { const Pm = M4(x, 0, z, ry); K.box(M.paint, 0.36, 0.04, 0.36, 0, 0.42, 0, { P: Pm, c }); K.box(M.paint, 0.36, 0.42, 0.03, 0, 0.44, -0.17, { P: Pm, c, rx: -0.12 }); for (const [ox, oz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) K.box(M.paint, 0.035, 0.42, 0.035, ox, 0, oz, { P: Pm, c }); };
-  P.stool = (x, z, c = 0xc8322a) => { K.cyl(M.paint, 0.15, 0.17, 0.44, x, 0, z, { n: 7, c }); };
-  P.table = (x, z, ry, w = 1.2, d = 0.7, c = 0xb8bcc0) => { const Pm = M4(x, 0, z, ry); K.box(M.metal, w, 0.035, d, 0, 0.72, 0, { P: Pm, c }); for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) K.box(M.metal, 0.035, 0.72, 0.035, ox * (w / 2 - 0.05), 0, oz * (d / 2 - 0.05), { P: Pm, c: 0x8a8c8e }); K.cyl(M.paint, 0.05, 0.05, 0.14, 0.1, 0.755, 0, { n: 6, P: Pm, c: 0xd8d0c0 }); K.box(M.paint, 0.16, 0.12, 0.1, -0.2, 0.755, 0.05, { P: Pm, c: pick([0xc8322a, 0x2a62b8, 0x3a8a4a]) }); };
+  P._jar = (x, z, s = 1) => K.sph(M.paint, 0.36 * s, x, 0.38 * s, z, { n: 9, m: 6, sc: [1, 1.15, 1], c: pick([0x7a4a2c, 0x8c5a34, 0x5a3a24]) });
+  P._barrel = (x, z, c = 0x2a5fa8) => { K.cyl(M.paint, 0.29, 0.29, 0.9, x, 0, z, { n: 9, c }); };
+  P._bin = (x, z, ry = 0, c = 0x2f7a3a) => { K.box(M.paint, 0.55, 0.95, 0.6, x, 0.06, z, { ry, c, r: 0.05 }); K.box(M.paint, 0.6, 0.06, 0.66, x, 1.01, z, { ry, c: 0x24602c }); };
+  P._gasBottles = (x, z, n = 2) => { for (let i = 0; i < n; i++) { const c = pick([0x3d6fc7, 0xf2c14e, 0x8a4a2a, 0xd8d4c8]); K.cyl(M.paint, 0.15, 0.15, 0.62, x + i * 0.36, 0, z, { n: 8, c }); K.sph(M.paint, 0.15, x + i * 0.36, 0.62, z, { n: 8, m: 4, half: true, c }); K.cyl(M.metal, 0.07, 0.07, 0.12, x + i * 0.36, 0.76, z, { n: 6, open: true, c: 0x888888 }); } };
+  P._chair = (x, z, ry, c = 0xc8322a) => { const Pm = M4(x, 0, z, ry); K.box(M.paint, 0.36, 0.04, 0.36, 0, 0.42, 0, { P: Pm, c }); K.box(M.paint, 0.36, 0.42, 0.03, 0, 0.44, -0.17, { P: Pm, c, rx: -0.12 }); for (const [ox, oz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) K.box(M.paint, 0.035, 0.42, 0.035, ox, 0, oz, { P: Pm, c }); };
+  P._stool = (x, z, c = 0xc8322a) => { K.cyl(M.paint, 0.15, 0.17, 0.44, x, 0, z, { n: 7, c }); };
+  P._table = (x, z, ry, w = 1.2, d = 0.7, c = 0xb8bcc0) => { const Pm = M4(x, 0, z, ry); K.box(M.metal, w, 0.035, d, 0, 0.72, 0, { P: Pm, c }); for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) K.box(M.metal, 0.035, 0.72, 0.035, ox * (w / 2 - 0.05), 0, oz * (d / 2 - 0.05), { P: Pm, c: 0x8a8c8e }); K.cyl(M.paint, 0.05, 0.05, 0.14, 0.1, 0.755, 0, { n: 6, P: Pm, c: 0xd8d0c0 }); K.box(M.paint, 0.16, 0.12, 0.1, -0.2, 0.755, 0.05, { P: Pm, c: pick([0xc8322a, 0x2a62b8, 0x3a8a4a]) }); };
   P.umbrella = (x, z, c = 0xf2ece0, r = 1.4) => { K.cyl(M.paint, 0.025, 0.025, 2.3, x, 0, z, { n: 5, c: 0x4a4a4a }); K.cyl(M.paint, 0.2, 0.2, 0.1, x, 0, z, { n: 8, c: 0x8a8a86 }); const g = new THREE.ConeGeometry(r, 0.5, 8, 1, true); K.add(g, M.fabric, M4(x, 2.25, z, R()), c); };
   P.laundry = (ax, az, bx, bz, y = 1.9) => {
     K.cyl(M.metal, 0.025, 0.025, y + 0.1, ax, 0, az, { n: 5, c: 0x8a8c8e }); K.cyl(M.metal, 0.025, 0.025, y + 0.1, bx, 0, bz, { n: 5, c: 0x8a8c8e });
@@ -176,10 +188,10 @@ export function makeProps(W) {
     const L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(-(bz - az), bx - ax), n = Math.floor(L / 0.55);
     for (let i = 1; i < n; i++) { if (R() < 0.25) continue; const t = i / n, h = rnd(0.45, 0.85); K.quad(M.fabric, 0.42, h, ax + (bx - ax) * t, y - h / 2 - 0.05, az + (bz - az) * t, { ry, c: pick([0xf2f0ea, 0xd8503a, 0x3a6ab0, 0xe8c14e, 0x2c2c34, 0x6fa86a, 0xe890a0, 0xf2f0ea]) }); }
   };
-  P.crates = (x, z, n = 3) => { for (let i = 0; i < n; i++) K.box(M.paint, 0.5, 0.3, 0.36, x + rnd(-0.05, 0.05), i * 0.3, z + rnd(-0.05, 0.05), { ry: rnd(-0.2, 0.2), c: pick([0xc8322a, 0x2a62b8, 0xe8b82a, 0x3a8a4a]) }); };
-  P.tyres = (x, z, n = 4) => { for (let i = 0; i < n; i++) { const g = new THREE.TorusGeometry(0.26, 0.11, 5, 10); g.rotateX(PI / 2); K.add(g, M.paint, M4(x + rnd(-0.04, 0.04), 0.11 + i * 0.21, z + rnd(-0.04, 0.04)), 0x1a1a1a); } };
-  P.bollard = (x, z, c = 0xf2c21b) => { K.cyl(M.paint, 0.07, 0.07, 0.85, x, 0, z, { n: 6, c }); K.cyl(M.paint, 0.075, 0.075, 0.12, x, 0.6, z, { n: 6, c: 0x1c1c1c }); };
-  P.cone = (x, z) => { K.box(M.paint, 0.34, 0.03, 0.34, x, 0, z, { c: 0x1c1c1c }); K.cone(M.paint, 0.13, 0.6, x, 0.03, z, { n: 7, c: 0xf06a1e }); };
+  P._crates = (x, z, n = 3) => { for (let i = 0; i < n; i++) K.box(M.paint, 0.5, 0.3, 0.36, x + rnd(-0.05, 0.05), i * 0.3, z + rnd(-0.05, 0.05), { ry: rnd(-0.2, 0.2), c: pick([0xc8322a, 0x2a62b8, 0xe8b82a, 0x3a8a4a]) }); };
+  P._tyres = (x, z, n = 4) => { for (let i = 0; i < n; i++) { const g = new THREE.TorusGeometry(0.26, 0.11, 5, 10); g.rotateX(PI / 2); K.add(g, M.paint, M4(x + rnd(-0.04, 0.04), 0.11 + i * 0.21, z + rnd(-0.04, 0.04)), 0x1a1a1a); } };
+  P._bollard = (x, z, c = 0xf2c21b) => { K.cyl(M.paint, 0.07, 0.07, 0.85, x, 0, z, { n: 6, c }); K.cyl(M.paint, 0.075, 0.075, 0.12, x, 0.6, z, { n: 6, c: 0x1c1c1c }); };
+  P._cone = (x, z) => { K.box(M.paint, 0.34, 0.03, 0.34, x, 0, z, { c: 0x1c1c1c }); K.cone(M.paint, 0.13, 0.6, x, 0.03, z, { n: 7, c: 0xf06a1e }); };
 
   /* ---------- vehicles ---------- */
   function wheel(Pm, x, y, z, r, w) { const g = new THREE.CylinderGeometry(r, r, w, 9); g.rotateZ(PI / 2); K.add(g, M.paint, M4(x, y, z, 0, Pm), 0x151515); const h = new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 6); h.rotateZ(PI / 2); K.add(h, M.metal, M4(x, y, z, 0, Pm), 0xb0b4b8); }
@@ -206,27 +218,33 @@ export function makeProps(W) {
   };
   const CARC = [0xf2f2f0, 0xc8ccd0, 0x3a3e44, 0x8a7a66, 0xa02222, 0x24508f, 0x1c1c1e];
   // pickup / hatchback, front toward local +z: lower body + narrower glazed cabin + roof
-  const prof = (pts, w) => { const sh = new THREE.Shape(); pts.forEach(([a, b], i) => i ? sh.lineTo(a, b) : sh.moveTo(a, b)); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); g.rotateY(-PI / 2); return g; };
+  const prof = (pts, w, bv = 0) => { const sh = new THREE.Shape(); pts.forEach(([a, b], i) => i ? sh.lineTo(a, b) : sh.moveTo(a, b)); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, bv ? { depth: w - bv * 2, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelOffset: -bv, bevelSegments: 2 } : { depth: w, bevelEnabled: false }); g.translate(0, 0, -(w - bv * 2) / 2); g.rotateY(-PI / 2); return g; };
+  const glint = (Pm, w, l, x, y, z, rx = 0, k = 0.32, c = 0xffc890) => { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-PI / 2); _col.set(c).multiplyScalar(k); K.add(g, M.glow, M4(x, y, z, 0, Pm, rx), _col); };
+  // real sizes: pickup 5.3 x 1.8 x 1.78 m (Hilux-class double cab), sedan 4.5 x 1.75 x 1.45 m
   P.car = (x, z, ry, kind = 'pickup', c) => {
     c = c || pick(CARC); const Pm = M4(x, 0, z, ry), pk = kind === 'pickup';
-    const w = pk ? 1.78 : 1.68, L = pk ? 2.6 : 2.05, belt = pk ? 1.06 : 0.96, top = pk ? 1.76 : 1.46;
-    const body = pk ? [[-2.6, 0.4], [-2.62, 1.06], [1.3, 1.06], [2.45, 0.98], [2.62, 0.7], [2.6, 0.4]] : [[-2.02, 0.38], [-2.08, 0.8], [-1.95, 0.96], [1.05, 0.96], [1.95, 0.84], [2.08, 0.62], [2.05, 0.38]];
-    const cab = pk ? [[-0.95, belt], [-0.88, top], [0.62, top], [1.3, belt]] : [[-1.92, belt], [-1.5, top], [0.25, top], [1.02, belt]];
-    K.add(prof(body, w), M.paint, Pm, c); K.add(prof(cab, w - 0.14), M.glass, Pm);
+    const w = pk ? 1.8 : 1.75, L = pk ? 2.65 : 2.25, belt = pk ? 1.08 : 0.97, top = pk ? 1.78 : 1.45, wr = pk ? 0.37 : 0.32;
+    const body = pk ? [[-2.62, 0.42], [-2.65, 1.08], [1.32, 1.08], [2.3, 1.02], [2.6, 0.9], [2.65, 0.62], [2.6, 0.42]] : [[-2.2, 0.36], [-2.25, 0.8], [-2.12, 0.97], [1.2, 0.97], [1.95, 0.88], [2.22, 0.74], [2.25, 0.56], [2.2, 0.36]];
+    const cab = pk ? [[-0.98, belt], [-0.9, top], [0.6, top], [1.3, belt]] : [[-1.78, belt], [-1.08, top], [0.28, top], [1.14, belt]];
+    K.add(prof(body, w, 0.07), M.carpaint, Pm, c); K.add(prof(cab, w - 0.16, 0.06), M.glass, Pm);
     const r0 = cab[1][0], r1 = cab[2][0];
-    K.box(M.paint, w - 0.1, 0.05, r1 - r0 + 0.1, 0, top - 0.02, (r0 + r1) / 2, { P: Pm, c });
+    K.box(M.carpaint, w - 0.16, 0.06, r1 - r0 + 0.14, 0, top - 0.03, (r0 + r1) / 2, { P: Pm, c, r: 0.05 });
     for (const s of [-1, 1]) {
-      for (const pz of pk ? [-0.9, -0.1, 0.6] : [-1.45, -0.6, 0.22]) K.box(M.paint, 0.03, top - belt, 0.09, s * (w / 2 - 0.065), belt, pz, { P: Pm, c });
-      K.box(M.paint, 0.03, 0.1, r1 - r0, s * (w / 2 - 0.065), belt - 0.02, (r0 + r1) / 2, { P: Pm, c });
-      wheel(Pm, s * (w / 2 - 0.1), 0.36, L - 0.95, 0.36, 0.24); wheel(Pm, s * (w / 2 - 0.1), 0.36, -L + 0.95, 0.36, 0.24);
-      P.lampBox('white', 0.3, 0.13, 0.04, s * (w / 2 - 0.26), pk ? 0.86 : 0.72, L - 0.05, { P: Pm });
-      K.box(M.paint, 0.16, pk ? 0.36 : 0.16, 0.04, s * (w / 2 - 0.12), pk ? 0.84 : 0.8, -L - 0.01, { P: Pm, c: 0xa01818 });
-      K.box(M.paint, 0.1, 0.07, 0.16, s * (w / 2 + 0.06), belt + 0.08, pk ? 1.0 : 0.72, { P: Pm, c: 0x1c1c1c });
+      for (const pz of pk ? [-0.92, -0.12, 0.58] : [-1.1, -0.38, 0.26]) K.box(M.carpaint, 0.03, top - belt, 0.09, s * (w / 2 - 0.075), belt, pz, { P: Pm, c });
+      K.box(M.carpaint, 0.03, 0.1, r1 - r0, s * (w / 2 - 0.075), belt - 0.02, (r0 + r1) / 2, { P: Pm, c });
+      wheel(Pm, s * (w / 2 - 0.11), wr, L - 0.92, wr, 0.24); wheel(Pm, s * (w / 2 - 0.11), wr, -L + 0.98, wr, 0.24);
+      P.lampBox('white', 0.32, 0.13, 0.05, s * (w / 2 - 0.28), pk ? 0.9 : 0.72, L - 0.045, { P: Pm });
+      K.box(M.paint, 0.16, pk ? 0.36 : 0.16, 0.04, s * (w / 2 - 0.13), pk ? 0.86 : 0.8, -L - 0.005, { P: Pm, c: 0xa01818 });
+      K.box(M.paint, 0.1, 0.07, 0.16, s * (w / 2 + 0.06), belt + 0.08, pk ? 1.0 : 0.82, { P: Pm, c: 0x1c1c1c });
+      glint(Pm, 0.1, pk ? 3.4 : 2.8, s * (w / 2 - 0.2), belt + 0.012, pk ? -0.6 : 0, 0, 0.22);
     }
-    if (pk) { K.box(M.paint, w - 0.22, 0.02, 1.52, 0, 1.065, -1.78, { P: Pm, c: 0x1a1a1c }); K.box(M.paint, w - 0.5, 0.4, 0.03, 0, 0.56, -L - 0.03, { P: Pm, c }); }
-    K.box(M.paint, w - 0.5, 0.2, 0.04, 0, 0.58, L + (pk ? 0.0 : 0.04), { P: Pm, c: 0x1a1a1c });
-    K.box(M.paint, w + 0.02, 0.18, 0.16, 0, 0.3, L - 0.02, { P: Pm, c: 0x2a2a2c }); K.box(M.paint, w + 0.02, 0.18, 0.16, 0, 0.3, -L + 0.02, { P: Pm, c: 0x2a2a2c });
-    K.box(M.paint, 0.36, 0.11, 0.01, 0, 0.42, L + 0.07, { P: Pm, c: 0xf0f0ea }); K.box(M.paint, 0.36, 0.11, 0.01, 0, 0.5, -L - 0.07, { P: Pm, c: 0xf0f0ea });
+    if (pk) { K.box(M.paint, w - 0.26, 0.02, 1.5, 0, 1.085, -1.82, { P: Pm, c: 0x1a1a1c }); K.box(M.carpaint, w - 0.5, 0.4, 0.03, 0, 0.58, -L - 0.01, { P: Pm, c }); }
+    K.box(M.paint, w - 0.5, 0.2, 0.04, 0, 0.58, L - 0.015, { P: Pm, c: 0x1a1a1c });
+    K.box(M.paint, w - 0.02, 0.2, 0.16, 0, 0.26, L - 0.04, { P: Pm, c: 0x2a2a2c, r: 0.05 }); K.box(M.paint, w - 0.02, 0.2, 0.16, 0, 0.26, -L + 0.04, { P: Pm, c: 0x2a2a2c, r: 0.05 });
+    K.box(M.paint, 0.36, 0.11, 0.01, 0, 0.42, L + 0.045, { P: Pm, c: 0xf0f0ea }); K.box(M.paint, 0.36, 0.11, 0.01, 0, 0.5, -L - 0.045, { P: Pm, c: 0xf0f0ea });
+    // night glints: lamp light sliding over roof, bonnet and windscreen
+    glint(Pm, w * 0.5, (r1 - r0) * 0.8, 0, top + 0.035, (r0 + r1) / 2, 0, 0.3); glint(Pm, w * 0.55, 0.9, 0, (pk ? 1.07 : 0.95) + 0.03, L - 0.95, 0.06, 0.26);
+    const wa = Math.atan2(top - belt, cab[3][0] - r1); glint(Pm, w * 0.5, 0.5, 0, (top + belt) / 2 + 0.05, (cab[3][0] + r1) / 2 + 0.03, wa, 0.4, 0xffe0b0);
     col(x, z, w, L * 2, ry);
   };
   // noodle / drinks push cart with a little roof
@@ -239,5 +257,6 @@ export function makeProps(W) {
     for (const ox of [-0.5, 0.5]) { const g = new THREE.TorusGeometry(0.26, 0.03, 4, 12); g.rotateY(PI / 2); K.add(g, M.paint, M4(ox * 1.5, 0.29, 0, 0, Pm), 0x1c1c1c); }
     col(x, z, 1.6, 0.9, ry);
   };
+  for (const n of ['jar', 'barrel', 'bin', 'gasBottles', 'chair', 'stool', 'table', 'crates', 'tyres', 'bollard', 'cone', 'pot', 'bush']) P[n] = (...a) => K.nc(() => P['_' + n](...a));
   return P;
 }

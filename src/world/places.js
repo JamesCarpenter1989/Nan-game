@@ -241,7 +241,7 @@ export function buildPlaces(W) {
     {
       const Pm = M4(-26, 0, -299, 0), H = 5.2;
       for (const [x, z] of [[-3.6, -6], [3.6, -6], [-3.6, 6], [3.6, 6]]) {
-        K.box(M.ceil, 0.55, H, 0.55, x, 0, z, { P: Pm }); K.box(M.paint, 0.6, 0.9, 0.6, x, 0.0, z, { P: Pm, c: RED }); K.box(M.paint, 0.6, 0.14, 0.6, x, 0.9, z, { P: Pm, c: YEL });
+        K.box(M.ceil, 0.55, H, 0.55, x, 0, z, { P: Pm, r: 0.07 }); K.box(M.paint, 0.6, 0.9, 0.6, x, 0.0, z, { P: Pm, c: RED, r: 0.08 }); K.box(M.paint, 0.6, 0.14, 0.6, x, 0.9, z, { P: Pm, c: YEL, r: 0.08 });
         K.box(M.paint, 0.8, 0.5, 0.8, x, H - 0.5, z, { P: Pm, c: 0xf6f4ee }); col(-26 + x, -299 + z, 0.7, 0.7, 0);
       }
       K.box(M.ceil, 11, 0.5, 17, 0, H, 0, { P: Pm });
@@ -257,8 +257,8 @@ export function buildPlaces(W) {
         col(-26 + x, -299, 1.3, 7.3, 0);
         for (const z of [-2, 2]) {
           const Pp = M4(x, 0.2, z, PI / 2, Pm);
-          K.box(M.paint, 0.78, 1.78, 0.46, 0, 0, 0, { P: Pp, c: 0xf2f0ea }); K.box(M.paint, 0.82, 0.24, 0.5, 0, 1.62, 0, { P: Pp, c: RED }); K.box(M.paint, 0.9, 0.06, 0.6, 0, 1.86, 0, { P: Pp, c: 0xe8e6e0 });
-          for (const s of [1, -1]) { K.quad(M.signLit, 0.74, 1.5, 0, 0.84, s * 0.235, { P: Pp, ry: s < 0 ? PI : 0, uv: SG.pump }); const a = V(0.3, 1.25, s * 0.25).applyMatrix4(Pp), b = V(0.36, 0.75, s * 0.3).applyMatrix4(Pp); K.cable(M.wire, a, b, 0.45, 0.018, 6); K.box(M.paint, 0.06, 0.2, 0.06, 0.36, 0.7, s * 0.3, { P: Pp, c: pick([0x2a6fd0, 0x2f9a4a, 0xe8862a]) }); }
+          K.box(M.carpaint, 0.8, 2.05, 0.48, 0, 0, 0, { P: Pp, c: 0xf2f0ea, r: 0.06 }); K.box(M.carpaint, 0.84, 0.26, 0.52, 0, 1.86, 0, { P: Pp, c: RED, r: 0.07 }); K.box(M.paint, 0.92, 0.06, 0.62, 0, 2.12, 0, { P: Pp, c: 0xe8e6e0, r: 0.05 });
+          for (const s of [1, -1]) { K.quad(M.signLit, 0.74, 1.7, 0, 0.96, s * 0.245, { P: Pp, ry: s < 0 ? PI : 0, uv: SG.pump }); const a = V(0.3, 1.35, s * 0.25).applyMatrix4(Pp), b = V(0.36, 0.75, s * 0.3).applyMatrix4(Pp); K.cable(M.wire, a, b, 0.45, 0.018, 6); K.box(M.paint, 0.06, 0.2, 0.06, 0.36, 0.7, s * 0.3, { P: Pp, c: pick([0x2a6fd0, 0x2f9a4a, 0xe8862a]) }); }
         }
         for (const z of [-3.9, 3.9]) { const p = V(x, 0, z).applyMatrix4(Pm); P.bollard(p.x - 0.4, p.z); P.bollard(p.x + 0.4, p.z); }
         { const p = V(x, 0.2, 0).applyMatrix4(Pm); K.cyl(M.paint, 0.08, 0.08, 0.5, p.x, 0.2, p.z, { n: 7, c: RED }); P.bin(p.x, p.z + 0.7, 0, 0x2a2a2c); }
@@ -276,11 +276,11 @@ export function buildPlaces(W) {
       { const p = V(0, 0, 7.5).applyMatrix4(Pm); W.spots.push({ x: p.x, y: 3, z: p.z, c: 0xf2f6ff, i: 30, d: 24 }); P.pool(p.x, p.z, 9, 0xe8f0ff, 0.5); P.pool(p.x, p.z - 9, 7, 0xe8f0ff, 0.4); P.pool(p.x, p.z + 9, 7, 0xe8f0ff, 0.4); }
       // clutter along the front
       const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pm);
-      { const p = at(-11.5, 5.1); K.box(M.paint, 1.6, 0.95, 0.8, p.x, 0, p.z, { ry: PI / 2, c: 0xf2f4f6 }); K.box(M.paint, 1.64, 0.08, 0.84, p.x, 0.95, p.z, { ry: PI / 2, c: 0x2a6fd0 }); B.sign(M4(p.x + 0.42, 0, p.z, PI / 2), 'ice', 0, 0.75, 0, 0.9, { board: false }); col(p.x, p.z, 0.9, 1.7, 0); }
+      { const p = at(-11.5, 5.1); K.box(M.paint, 1.6, 0.95, 0.8, p.x, 0, p.z, { ry: PI / 2, c: 0xf2f4f6, r: 0.06 }); K.box(M.paint, 1.64, 0.08, 0.84, p.x, 0.95, p.z, { ry: PI / 2, c: 0x2a6fd0 }); B.sign(M4(p.x + 0.42, 0, p.z, PI / 2), 'ice', 0, 0.75, 0, 0.9, { board: false }); col(p.x, p.z, 0.9, 1.7, 0); }
       { const p = at(-6, 5.2); P.crates(p.x, p.z, 4); P.crates(p.x, p.z + 0.6, 2); } { const p = at(3.5, 5.3); K.box(M.teak, 0.45, 0.42, 1.8, p.x, 0, p.z, { c: 0x9a6a48 }); } { const p = at(6.6, 5.2); P.gasBottles(p.x, p.z, 3); }
       for (const lx of [-3.5, 1, 9.5, 12.3]) { const p = at(lx, 5.3); P.pot(p.x, p.z, 1.3); }
       { const p = at(12.4, 6.4); P.bin(p.x, p.z, PI / 2, 0x2f7a3a); P.bin(p.x, p.z - 0.75, PI / 2, 0xf2c21b); }
-      P.car(-33.4, -312.4, 0.02, 'hatch', 0x8a7a66); P.scooter(-35, -294.3, PI / 2 + 0.2, 0x2a62b8); P.scooter(-35, -293.2, PI / 2 + 0.1, 0x1e1e22);
+      P.car(-33.4, -312.4, 0.02, 'sedan', 0x8a7a66); P.scooter(-35, -294.3, PI / 2 + 0.2, 0x2a62b8); P.scooter(-35, -293.2, PI / 2 + 0.1, 0x1e1e22);
     }
     // ---- oil-change shed (north... south end of the lot) ----
     {
@@ -301,7 +301,7 @@ export function buildPlaces(W) {
     {
       const Pm = M4(-12.6, 0, -326.2, 0.12);
       for (const sx of [-0.62, 0.62]) K.box(M.metal, 0.16, 7.7, 0.3, sx, 0, 0, { P: Pm, c: 0x8e9499 });
-      K.box(M.paint, 1.5, 1.5, 0.5, 0, 6.25, 0, { P: Pm, c: YEL }); K.box(M.paint, 1.52, 0.34, 0.52, 0, 6.42, 0, { P: Pm, c: RED }); K.box(M.paint, 1.56, 0.08, 0.56, 0, 7.75, 0, { P: Pm, c: 0xe8e6e0 });
+      K.box(M.carpaint, 1.5, 1.5, 0.5, 0, 6.25, 0, { P: Pm, c: YEL, r: 0.12 }); K.box(M.carpaint, 1.52, 0.34, 0.52, 0, 6.42, 0, { P: Pm, c: RED, r: 0.12 }); K.box(M.paint, 1.56, 0.08, 0.56, 0, 7.75, 0, { P: Pm, c: 0xe8e6e0 });
       K.box(M.paint, 1.22, 4.6, 0.3, 0, 1.5, 0, { P: Pm, c: 0x16181b });
       for (const s of [1, -1]) K.quad(M.signLit, 1.2, 4.5, 0, 3.8, s * 0.155, { P: Pm, ry: s < 0 ? PI : 0, uv: SG.prices });
       K.box(M.conc, 1.9, 0.35, 0.9, 0, 0, 0, { P: Pm, c: 0xe4dfd2 }); col(-12.6, -326.2, 1.9, 0.9, 0.12);
@@ -414,7 +414,7 @@ export function buildPlaces(W) {
     K.wall(M.plaster, 3.2, 3.0, 1.5, 0, 0, 4.7, { P: h3.Pm, c: 0xf8f5ee }); B.gable(M4(0, 3.0, 4.7, PI / 2, h3.Pm), 1.5, 3.2, 1.3, 0.35, M.tile, 0xc89080, M.plaster, 0xf8f5ee, { barge: 0xf8f5ee });
     B.opening(h3.Pm, 'door', 0, 0, 5.45, 3, 3);
     const at3 = (lx, lz) => V(lx, 0, lz).applyMatrix4(h3.Pm);
-    { const p0 = at3(-5.5, 9.2), p1 = at3(5.5, 9.2); watWall(p0.x, p0.z, p1.x, p1.z, [[4, 7]], 0.9, 0xf4f0e6); const q = at3(-3, 7); P.car(q.x, q.z, c.face + PI / 2, 'hatch', 0xc8ccd0); P.potRow(at3(1.5, 6).x, at3(1.5, 6).z, at3(4.5, 6).x, at3(4.5, 6).z, 4, 1.2); P.tree(at3(4.8, 8).x, at3(4.8, 8).z, 0.9, { kind: 'frangipani', c: 0x86a04a }); P.spiritHouse(at3(-5, 8.3).x, at3(-5, 8.3).z, c.face); }
+    { const p0 = at3(-5.5, 9.2), p1 = at3(5.5, 9.2); watWall(p0.x, p0.z, p1.x, p1.z, [[4, 7]], 0.9, 0xf4f0e6); const q = at3(-3, 7); P.car(q.x, q.z, c.face + PI / 2, 'sedan', 0xc8ccd0); P.potRow(at3(1.5, 6).x, at3(1.5, 6).z, at3(4.5, 6).x, at3(4.5, 6).z, 4, 1.2); P.tree(at3(4.8, 8).x, at3(4.8, 8).z, 0.9, { kind: 'frangipani', c: 0x86a04a }); P.spiritHouse(at3(-5, 8.3).x, at3(-5, 8.3).z, c.face); }
     W.zones.push({ x: at3(0, 4).x, z: at3(0, 4).z, hw: 7, hd: 9.5, ry: c.face });
     // บ้านไฟ teak café, set back behind a garden
     const d = W.mwNear(31, -352, -24.6);

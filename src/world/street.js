@@ -93,11 +93,16 @@ export function buildStreet(ctx) {
       for (let s = 0; s < r.len; s += 1) {
         const m = r.at(s + 0.5, sd * (hw + 0.07)); if (skipP(m.x, m.z)) continue;
         if (isPH && inDrive(sd, m.z)) continue;
+        if (m.x < -175 || m.x > 135 || m.z < -445 || m.z > -118) continue;
         const dj = Math.hypot(m.x - JX, m.z - JZ), painted = dj < 34 || (isPH && m.z > -208 && m.z < -150 && sd < 0);
         const longK = m.x < -150 || m.x > 110 || m.z < -420 || m.z > -140 ? 8 : 4;
         if (!painted && (s % longK)) continue;
         const len = painted ? 1 : longK, mm = painted ? m : r.at(s + longK / 2, sd * (hw + 0.07));
-        K.box(M.conc, 0.16, 0.15, len + 0.01, mm.x, 0, mm.z, { ry: mm.ry, c: painted ? ((s | 0) % 2 ? 0xd8362e : 0xf6f3ea) : 0xd6d0c2, s: 2 });
+        { // kerb stone with a rounded road-side nose
+          const sh = new THREE.Shape(); [[-0.09, 0], [-0.09, 0.15], [0.03, 0.15], [0.065, 0.135], [0.085, 0.1], [0.09, 0]].forEach(([a, b], i) => i ? sh.lineTo(a, b) : sh.moveTo(a, b));
+          const g = new THREE.ExtrudeGeometry(sh, { depth: len + 0.01, bevelEnabled: false }); g.translate(0, 0, -len / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getZ(i) / 2, (p.getX(i) + p.getY(i)) / 2);
+          K.nc(() => K.add(g, M.conc, M4(mm.x, 0, mm.z, mm.ry + (sd < 0 ? PI : 0)), painted ? ((s | 0) % 2 ? 0xd8362e : 0xf6f3ea) : 0xd6d0c2));
+        }
       }
     }
     // paint: yellow centre line, white edge lines (broken at junctions)
@@ -222,7 +227,7 @@ export function buildStreet(ctx) {
     zones.push({ x, z, hw: 1.2, hd: 1.2, ry: 0 });
   }
   // a few parked vehicles along the kerbs
-  for (const [r, s, sd, kind] of [[PH, sPH(-196), 1, 'pickup'], [PH, sPH(-236), -1, 'hatch'], [PH, sPH(-258), 1, 'pickup'], [PH, sPH(-290), 1, 'hatch'], [PH, sPH(-372), -1, 'pickup'], [PH, sPH(-388), 1, 'hatch'], [MW, sMW(-72), 1, 'pickup'], [MW, sMW(-44), -1, 'hatch'], [MW, sMW(40), 1, 'pickup'], [MW, sMW(62), -1, 'hatch']]) {
+  for (const [r, s, sd, kind] of [[PH, sPH(-196), 1, 'pickup'], [PH, sPH(-236), -1, 'sedan'], [PH, sPH(-258), 1, 'pickup'], [PH, sPH(-290), 1, 'sedan'], [PH, sPH(-372), -1, 'pickup'], [PH, sPH(-388), 1, 'sedan'], [MW, sMW(-72), 1, 'pickup'], [MW, sMW(-44), -1, 'sedan'], [MW, sMW(40), 1, 'pickup'], [MW, sMW(62), -1, 'sedan']]) {
     const a = r.at(s, sd * (r.w / 2 - 1.15)); P.car(a.x, a.z, a.ry + (sd < 0 ? 0 : PI), kind);
   }
   for (const [z, sd, n] of [[-200, -1, 3], [-248, 1, 2], [-352, -1, 3], [-380, 1, 2], [-298, 1, 2]]) for (let i = 0; i < n; i++) { const a = W.pk(z - i * 1.0, sd * 4.05); P.scooter(a.x, a.z, (sd < 0 ? PI : 0) + sd * rnd(0.5, 0.8)); }
