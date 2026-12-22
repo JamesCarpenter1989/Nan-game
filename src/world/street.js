@@ -9,6 +9,7 @@ import { makeBuildings } from './buildings.js';
 import { buildPlaces } from './places.js';
 import { addVehicles } from './vehicles.js';
 import { addObjects } from './objects.js';
+import { SEGMENTS } from './route2/index.js';
 
 const PI = Math.PI;
 
@@ -56,9 +57,13 @@ export function buildStreet(ctx) {
 
   /* ---------------- roads ---------------- */
   const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [-6, -470], [-8, -540]]);
-  const MW = makeRoad('mahawong', 8.5, 1.6, [[-300, -490], [-230, -455], [-110, -395], [-3, -340], [100, -300], [200, -262], [260, -240]]);
+  // Route 2 roads come from OpenStreetMap: game = OSM + (-3, +7) metres (see ROUTE2.md)
+  const MW = makeRoad('mahawong', 8.5, 1.6, [[-457, -724], [-431, -661], [-401, -637], [-381, -595], [-358, -535], [-346, -523], [-323, -510], [-230, -460], [-110, -396], [-3, -340], [100, -300], [200, -262], [260, -240]]);
+  const RM = makeRoad('ropmueang', 8, 1.6, [[-323, -510], [-372, -450], [-423, -388]]);
+  const MT = makeRoad('montien', 6.5, 1.2, [[-276, -484], [-305, -418], [-310, -399]]);
+  const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-294, -793], [-289, -803], [-300, -855], [-303, -880]]);
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
-  const ROADS = [PH, MW, MP]; W.roads = { PH, MW, MP };
+  const ROADS = [PH, MW, MP, RM, MT, HL]; W.roads = { PH, MW, MP, RM, MT, HL }; W.ROADS = ROADS; W.makeRoad = makeRoad;
   W.pk = (z, off = 0) => PH.at(PH.near(-2, z).s, off);
   W.mw = (x, off = 0) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).x < x) lo = m; else hi = m; } return MW.at(lo, off); };
   W.mwNear = (x, z, off) => { const q = MW.near(x, z), a = MW.at(q.s, off), sg = Math.sign(off) || 1; a.face = Math.atan2(-sg * a.nx, -sg * a.nz); return a; };
@@ -95,7 +100,7 @@ export function buildStreet(ctx) {
       for (let s = 0; s < r.len; s += 1) {
         const m = r.at(s + 0.5, sd * (hw + 0.07)); if (skipP(m.x, m.z)) continue;
         if (isPH && inDrive(sd, m.z)) continue;
-        if (m.x < -175 || m.x > 135 || m.z < -445 || m.z > -118) continue;
+        if (m.x < -470 || m.x > 135 || m.z < -890 || m.z > -118) continue;
         const dj = Math.hypot(m.x - JX, m.z - JZ), painted = dj < 34 || (isPH && m.z > -208 && m.z < -150 && sd < 0);
         const longK = m.x < -150 || m.x > 110 || m.z < -420 || m.z > -140 ? 8 : 4;
         if (!painted && (s % longK)) continue;
@@ -132,7 +137,7 @@ export function buildStreet(ctx) {
   // wear and tear: patches, cracks, manholes, grates, sand, leaves
   {
     for (const r of [PH, MW]) {
-      const [s0, s1] = r === PH ? [sPH(-140), sPH(-420)] : [sMW(-150), sMW(110)];
+      const [s0, s1] = r === PH ? [sPH(-140), sPH(-420)] : [sMW(-68), sMW(110)];
       for (let s = s0 + 4; s < s1; s += rnd(5, 11)) {
         if (R() > WR.roadDecals) continue;
         const k = pick(['patch', 'crack', 'crack', 'patch', 'stain', 'pothole', 'crack', 'manhole', 'crack']), off = rnd(-3.6, 3.6), a = r.at(s, off);
@@ -167,7 +172,7 @@ export function buildStreet(ctx) {
     const west = [], east = [], mwN = [], mwE = [];
     for (let z = -152, i = 0; z > -500; z -= 31, i++) { const a = W.pk(z - (Math.abs(z + 340) < 12 ? 14 : 0), -5.1); if (roadGap(a.x, a.z, PH) < 0.8) continue; west.push(P.pole(a.x, a.z, a.ry, { lamp: -1, tx: i === 3 || i === 9 })); }
     for (let z = -166, i = 0; z > -330; z -= 34, i++) { const a = W.pk(z, 5.1); east.push(P.pole(a.x, a.z, a.ry, { h: 9, lamp: i % 2 ? 1 : 0 })); }
-    for (let x = -152; x < -12; x += 28) { const a = W.mw(x, -4.85); mwN.push(P.pole(a.x, a.z, a.ry, { h: 9, lamp: -1 })); }
+    for (let x = -68; x < -12; x += 28) { const a = W.mw(x, -4.85); mwN.push(P.pole(a.x, a.z, a.ry, { h: 9, lamp: -1 })); }
     for (let x = 14; x < 130; x += 30) { const a = W.mw(x, 4.85); mwE.push(P.pole(a.x, a.z, a.ry, { h: 9, lamp: 1 })); }
     P.stringLine(west); P.stringLine(east, { tele: 2 }); P.stringLine(mwN, { tele: 3 }); P.stringLine(mwE, { tele: 2 });
     // crossings + service drops
@@ -190,7 +195,7 @@ export function buildStreet(ctx) {
     for (const c of zones) if (obbHit(b, c, pad)) return false;
     return true;
   };
-  const nearPlay = (x, z) => Math.min(PH.near(x, z).d, MW.near(x, z).d) < 26 && x > -150 && x < 110 && z > -420 && z < -140;
+  const nearPlay = (x, z) => ROADS.some((r) => r !== MP && r.near(x, z).d < 26) && x > -470 && x < 110 && z > -890 && z < -140;
   function rowAlong(road, s0, s1, side, o = {}) {
     let s = s0;
     while (s < s1) {
@@ -210,7 +215,7 @@ export function buildStreet(ctx) {
     }
   }
   // roadside rows that close the vistas
-  rowAlong(MW, sMW(-205), sMW(-63), 1, { kind: 'teak' }); rowAlong(MW, sMW(-205), sMW(-38), -1, {});
+  rowAlong(MW, sMW(-68), sMW(-63), 1, { kind: 'teak' }); rowAlong(MW, sMW(-68), sMW(-38), -1, {});
   rowAlong(MW, sMW(25), sMW(180), 1, {}); rowAlong(MW, sMW(42), sMW(180), -1, {});
   rowAlong(PH, sPH(-362), sPH(-500), -1, { kind: 'shop' }); rowAlong(PH, sPH(-362), sPH(-500), 1, { kind: 'shop' });
   rowAlong(PH, sPH(-40), sPH(-134), -1, { kind: 'shop', far: true }); rowAlong(PH, sPH(-40), sPH(-134), 1, { kind: 'shop', far: true });
@@ -219,12 +224,12 @@ export function buildStreet(ctx) {
   K.setFar(true);
   for (let gx = -172; gx < 140; gx += 16) for (let gz = -445; gz < -100; gz += 16) {
     const x = gx + rnd(-3, 3), z = gz + rnd(-3, 3), w = rnd(7, 11), d = rnd(7, 10), ry = pick([0, PI / 2, PI, -PI / 2]) + rnd(-0.15, 0.15);
-    if (R() < 0.34) continue;
+    if (R() < 0.34 || (x < -68 && z < -370)) continue;
     if (free({ x, z, hw: w / 2 + 1.5, hd: d / 2 + 1.5, ry }, 0.5, 2.5)) B.filler(x, z, ry, w, d, { far: true });
   }
   for (let i = 0; i < 620; i++) {
     const x = rnd(-200, 180), z = rnd(-480, -90), s = rnd(1, 1.7);
-    if (!free({ x, z, hw: 1.3, hd: 1.3, ry: 0 }, 0.4, 0.5)) continue;
+    if ((x < -68 && z < -370) || !free({ x, z, hw: 1.3, hd: 1.3, ry: 0 }, 0.4, 0.5)) continue;
     const np = nearPlay(x, z), k = R();
     if (k < 0.2) P.palm(x, z, rnd(7, 12), { nocol: !np }); else if (k < 0.32) P.banana(x, z, rnd(1, 1.4)); else P.tree(x, z, s, { far: !np, nocol: !np, kind: R() < 0.25 ? 'rain' : 'mango' });
     zones.push({ x, z, hw: 1.2, hd: 1.2, ry: 0 });
@@ -243,10 +248,14 @@ export function buildStreet(ctx) {
     const g = new THREE.SphereGeometry(1, 10, 5, 0, PI * 2, 0, PI / 2), pp = g.attributes.position;
     for (let k = 0; k < pp.count; k++) { const y = pp.getY(k); if (y > 0.05) { const hsh = Math.sin(pp.getX(k) * 91.7 + pp.getZ(k) * 47.3 + y * 13.1 + i) * 43758.5; const f = 0.85 + 0.3 * (hsh - Math.floor(hsh)); pp.setXYZ(k, pp.getX(k) * f, y * (0.8 + 0.4 * (1 - f + 0.15)), pp.getZ(k) * f); } }
     g.scale(w, h, w * rnd(0.6, 1)); g.rotateY(R() * 3); g.computeVertexNormals();
-    K.add(g, M.mtn, M4(Math.cos(a) * r - 20, -4, Math.sin(a) * r - 270), pick([0xffffff, 0xe8f0e8, 0xf0f0ff, 0xd8e8e0]));
+    K.add(g, M.mtn, M4(Math.cos(a) * r * 1.15 - 180, -4, Math.sin(a) * r * 1.15 - 500), pick([0xffffff, 0xe8f0e8, 0xf0f0ff, 0xd8e8e0]));
   }
   M.mtn.vertexColors = true; M.mtn.userData.cast = false;
   K.setFar(false);
+
+  /* ---------------- route 2 segments (src/world/route2/) ---------------- */
+  W.free = free; W.rowAlong = rowAlong; W.ribbon = ribbon; W.roadGap = roadGap; W.cols = cols;
+  const segOut = SEGMENTS.map((seg) => seg(W) || {});
 
   /* ---------------- merge ---------------- */
   const meshes = K.finish(ctx.scene);
@@ -276,14 +285,14 @@ export function buildStreet(ctx) {
   const sp = PH.at(sPH(-166), -2.2);
   return {
     spawn: { x: sp.x, z: sp.z, heading: 0 },
-    bounds: { minX: -130, maxX: 90, minZ: -400, maxZ: -152 },
+    bounds: segOut.reduce((b, o) => o.bounds ? { minX: Math.min(b.minX, o.bounds.minX), maxX: Math.max(b.maxX, o.bounds.maxX), minZ: Math.min(b.minZ, o.bounds.minZ), maxZ: Math.max(b.maxZ, o.bounds.maxZ) } : b, { minX: -130, maxX: 90, minZ: -400, maxZ: -152 }),
     pois: [
       { name: 'Wat Hua Khuang', thai: 'วัดหัวข่วง', x: -14, z: -176, r: 20 },
       { name: 'Phu Payak Café', thai: 'ภูพยัคฆ์ คาเฟ่', x: -13, z: -255, r: 11 },
       { name: 'Petrol station · Phakong Road', thai: 'ปั๊มน้ำมัน · ถนนผากอง', x: -24, z: -299, r: 19 },
       { name: 'Mahawong Road', thai: 'ถนนมหาวงศ์', x: JX, z: JZ, r: 12 },
       { name: 'Ik & Im’s house', thai: 'ถนนมหาวงศ์', x: W.ikim.x, z: W.ikim.z, r: 15 },
-    ],
-    update,
+    ].concat(...segOut.map((o) => o.pois || [])),
+    update(dt) { update(dt); for (const o of segOut) o.update?.(dt); },
   };
 }
