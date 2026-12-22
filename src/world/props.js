@@ -118,7 +118,7 @@ export function makeProps(W) {
     for (let i = 0; i < 4; i++) K.cyl(M.paint, 0.045, 0.045, 0.1, 0.3, h - 2.7 + i * 0.28, 0, { n: 5, P: Pm, c: 0xe8e4d8, rz: -PI / 2 });
     K.box(M.paint, 0.28, 0.36, 0.16, -0.2, 4.7, 0.0, { P: Pm, c: 0x8d9094 });
     if (R() < 0.6) K.cyl(M.paint, 0.07, 0.07, 0.55, 0, 5.25, 0.3, { n: 6, P: Pm, rx: PI / 2, c: 0x1c1c1c });
-    if (o.tx) { K.box(M.metal, 0.9, 0.08, 0.5, 0, 5.9, 0.45, { P: Pm, c: 0x8a8c88 }); K.cyl(M.paint, 0.36, 0.36, 0.95, 0, 5.98, 0.48, { n: 10, P: Pm, c: 0x7f8a8c }); for (const ox of [-0.18, 0, 0.18]) K.cyl(M.paint, 0.04, 0.05, 0.3, ox, 6.93, 0.48, { n: 5, P: Pm, c: 0x6e3a2a }); }
+    if (o.tx) P.transformer(Pm);
     if (o.lamp) { // street light arm toward the road (side = +1 → local +x)
       const s = o.lamp, a = V(0, h - 1.6, 0).applyMatrix4(Pm), b = V(s * 2.0, h - 1.0, 0).applyMatrix4(Pm);
       K.rod(M.metal, a, b, 0.035, { n: 5, c: 0x9a9c98 });

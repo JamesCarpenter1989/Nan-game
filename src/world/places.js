@@ -213,7 +213,7 @@ export function buildPlaces(W) {
     for (let i = 0; i < 5; i++) K.quad(M.cut, 2.05, 0.52, -4.1 + i * 2.05, 2.05, 11.7, { P: Pm, uv: CUT.bunting });
     for (const sx of [-5.1, 5.1]) K.cyl(M.paint, 0.03, 0.03, 2.4, sx, 0, 11.7, { n: 5, P: Pm, c: 0x4a3a2a });
     // terrace: planters, tables, umbrella
-    for (const sx of [-3, 3]) { K.box(M.paint, 0.7, 0.6, 0.7, sx, 0, 8.3, { P: Pm, c: 0x9c5a3c }); const p = V(sx, 0, 8.3).applyMatrix4(Pm); P.bush(p.x, p.z, 1.3, 1.2, 'bush', 0xa8d070, 0.5); }
+    for (const sx of [-3, 3]) { K.box(M.paint, 0.7, 0.6, 0.7, sx, 0, 8.3, { P: Pm, c: 0x9c5a3c, r: 0.08 }); const p = V(sx, 0, 8.3).applyMatrix4(Pm); P.bush(p.x, p.z, 1.3, 1.2, 'bush', 0xa8d070, 0.5); }
     for (const [lx, lz] of [[-3.2, 10.2], [0.3, 10.6], [3.4, 10.1]]) { const p = V(lx, 0, lz).applyMatrix4(Pm); P.table(p.x, p.z, PI / 2 + rnd(-0.2, 0.2), 0.8, 0.8, 0x9a6a48); for (const k of [-1, 1]) { const c = V(lx + k * 0.75, 0, lz).applyMatrix4(Pm); P.chair(c.x, c.z, PI / 2 - k * PI / 2 + PI / 2, 0x6a4630); } }
     { const p = V(0.3, 0, 10.6).applyMatrix4(Pm); P.umbrella(p.x, p.z, 0xf2ece0, 1.5); }
     for (let i = 0; i < 6; i++) { P.lampBall('warm', 0.06, -4.2 + i * 1.7, 2.55, 9.8, { P: Pm }); }
@@ -257,8 +257,7 @@ export function buildPlaces(W) {
         col(-26 + x, -299, 1.3, 7.3, 0);
         for (const z of [-2, 2]) {
           const Pp = M4(x, 0.2, z, PI / 2, Pm);
-          K.box(M.carpaint, 0.8, 2.05, 0.48, 0, 0, 0, { P: Pp, c: 0xf2f0ea, r: 0.06 }); K.box(M.carpaint, 0.84, 0.26, 0.52, 0, 1.86, 0, { P: Pp, c: RED, r: 0.07 }); K.box(M.paint, 0.92, 0.06, 0.62, 0, 2.12, 0, { P: Pp, c: 0xe8e6e0, r: 0.05 });
-          for (const s of [1, -1]) { K.quad(M.signLit, 0.74, 1.7, 0, 0.96, s * 0.245, { P: Pp, ry: s < 0 ? PI : 0, uv: SG.pump }); const a = V(0.3, 1.35, s * 0.25).applyMatrix4(Pp), b = V(0.36, 0.75, s * 0.3).applyMatrix4(Pp); K.cable(M.wire, a, b, 0.45, 0.018, 6); K.box(M.paint, 0.06, 0.2, 0.06, 0.36, 0.7, s * 0.3, { P: Pp, c: pick([0x2a6fd0, 0x2f9a4a, 0xe8862a]) }); }
+          P.pump(Pp, RED, YEL);
         }
         for (const z of [-3.9, 3.9]) { const p = V(x, 0, z).applyMatrix4(Pm); P.bollard(p.x - 0.4, p.z); P.bollard(p.x + 0.4, p.z); }
         { const p = V(x, 0.2, 0).applyMatrix4(Pm); K.cyl(M.paint, 0.08, 0.08, 0.5, p.x, 0.2, p.z, { n: 7, c: RED }); P.bin(p.x, p.z + 0.7, 0, 0x2a2a2c); }
@@ -277,7 +276,7 @@ export function buildPlaces(W) {
       // clutter along the front
       const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pm);
       { const p = at(-11.5, 5.1); K.box(M.paint, 1.6, 0.95, 0.8, p.x, 0, p.z, { ry: PI / 2, c: 0xf2f4f6, r: 0.06 }); K.box(M.paint, 1.64, 0.08, 0.84, p.x, 0.95, p.z, { ry: PI / 2, c: 0x2a6fd0 }); B.sign(M4(p.x + 0.42, 0, p.z, PI / 2), 'ice', 0, 0.75, 0, 0.9, { board: false }); col(p.x, p.z, 0.9, 1.7, 0); }
-      { const p = at(-6, 5.2); P.crates(p.x, p.z, 4); P.crates(p.x, p.z + 0.6, 2); } { const p = at(3.5, 5.3); K.box(M.teak, 0.45, 0.42, 1.8, p.x, 0, p.z, { c: 0x9a6a48 }); } { const p = at(6.6, 5.2); P.gasBottles(p.x, p.z, 3); }
+      { const p = at(-6, 5.2); P.crates(p.x, p.z, 4); P.crates(p.x, p.z + 0.6, 2); } { const p = at(3.5, 5.4); P.bench(p.x, p.z, PI / 2, 1.6); } { const p = at(6.6, 5.2); P.gasBottles(p.x, p.z, 3); }
       for (const lx of [-3.5, 1, 9.5, 12.3]) { const p = at(lx, 5.3); P.pot(p.x, p.z, 1.3); }
       { const p = at(12.4, 6.4); P.bin(p.x, p.z, PI / 2, 0x2f7a3a); P.bin(p.x, p.z - 0.75, PI / 2, 0xf2c21b); }
       P.car(-33.4, -312.4, 0.02, 'sedan', 0x8a7a66); P.scooter(-35, -294.3, PI / 2 + 0.2, 0x2a62b8); P.scooter(-35, -293.2, PI / 2 + 0.1, 0x1e1e22);
@@ -315,14 +314,7 @@ export function buildPlaces(W) {
     P.spiritHouse(-23.2, -332.6, PI / 2);
     // big shade tree, little wooden hut with the ox-cart, small trees along the wall
     P.tree(-12.2, -302.6, 1.7, { kind: 'rain' }); P.tree(-12.2, -288.6, 0.85); P.tree(-12.4, -283.2, 0.8); P.tree(-12.6, -265.6, 0.8);
-    {
-      const Pm = M4(-13.8, 0, -295.6, 0);
-      for (const sx of [-1.1, 1.1]) for (const sz of [-1.1, 1.1]) K.box(M.teak, 0.14, 2.2, 0.14, sx, 0, sz, { P: Pm, c: 0x6a4630 });
-      B.hip(M4(0, 2.2, 0, 0, Pm), 2.4, 2.4, 1.1, 0.45, M.teak, 0x7a5a42);
-      K.box(M.teak, 1.3, 0.3, 0.8, 0, 0.5, -0.1, { P: Pm, c: 0x6a4630 }); K.box(M.teak, 0.08, 0.08, 1.5, 0, 0.6, 0.9, { P: Pm, c: 0x6a4630, rx: 0.2 });
-      for (const sx of [-0.72, 0.72]) { const g = new THREE.TorusGeometry(0.5, 0.05, 5, 14); g.rotateY(PI / 2); K.add(g, M.teak, M4(sx, 0.55, -0.1, 0, Pm), 0x5a3a24); for (let k = 0; k < 4; k++) K.add(new THREE.BoxGeometry(0.04, 1.0, 0.05), M.teak, M4(sx, 0.55, -0.1, 0, Pm, k * PI / 4), 0x5a3a24); }
-      col(-13.8, -295.6, 2.4, 2.4, 0);
-    }
+    P.cartHut(-13.8, -295.6, 0);
     // forecourt details
     P.car(-29.6, -297.2, PI + 0.03, 'pickup', 0x3a3e44); P.scooter(-22.6, -301.4, 0.1, 0xc62a2a);
     for (const [x, z] of [[-27.2, -297.2], [-24.8, -300.6], [-27.1, -301.3]]) K.decal(M.decal, DC.oil, x, z, 0.55, 0.45, R() * 6, 0.04); // a few small oil drops at the pumps only

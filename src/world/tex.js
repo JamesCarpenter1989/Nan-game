@@ -414,6 +414,8 @@ export function makeMaterials(ctx, wearOpts = {}) {
   std('paint', { roughness: 0.5, metalness: 0.1 });
   std('ceil', { color: 0xf4f2ec, emissive: 0xdfe8ff, emissiveIntensity: 0, roughness: 0.8 }); ctx.night.mat(M.ceil, 0.5, 0);
   std('metal', { roughness: 0.42, metalness: 0.75 });
+  M.shadow = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); M.shadow.name = 'shadow'; // cheap shadow-only proxies
+  std('rim', { roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide });
   { const m = new THREE.MeshPhysicalMaterial({ color: 0x2b363c, roughness: 0.05, metalness: 0.85, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.8, vertexColors: true }); m.name = 'glass'; M.glass = m;
     const cp = new THREE.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.5, vertexColors: true }); cp.name = 'carpaint'; M.carpaint = cp; }
   std('gold', { color: 0xd9a640, roughness: 0.32, metalness: 0.85 });

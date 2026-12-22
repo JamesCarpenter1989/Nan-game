@@ -7,6 +7,8 @@ import { makeMaterials } from './tex.js';
 import { makeProps } from './props.js';
 import { makeBuildings } from './buildings.js';
 import { buildPlaces } from './places.js';
+import { addVehicles } from './vehicles.js';
+import { addObjects } from './objects.js';
 
 const PI = Math.PI;
 
@@ -50,7 +52,7 @@ export function buildStreet(ctx) {
   const cols = [], zones = [];
   const col = (x, z, w, d, ry = 0) => { const c = { x, z, hw: w / 2, hd: d / 2, ry }; ctx.colliders.push(c); cols.push(c); return c; };
   const W = { wear: WR, ctx, K, M, CUT, FA, SG, DC, PAL, R, rnd, pick, col, spots: [], zones, zone(x0, z0, x1, z1) { zones.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: Math.abs(x1 - x0) / 2, hd: Math.abs(z1 - z0) / 2, ry: 0 }); } };
-  const B = W.B = makeBuildings(W), P = W.P = makeProps(W); W.spill = P.spill;
+  const B = W.B = makeBuildings(W), P = W.P = makeProps(W); W.spill = P.spill; addVehicles(W); addObjects(W);
 
   /* ---------------- roads ---------------- */
   const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [-6, -470], [-8, -540]]);
@@ -227,11 +229,14 @@ export function buildStreet(ctx) {
     if (k < 0.2) P.palm(x, z, rnd(7, 12), { nocol: !np }); else if (k < 0.32) P.banana(x, z, rnd(1, 1.4)); else P.tree(x, z, s, { far: !np, nocol: !np, kind: R() < 0.25 ? 'rain' : 'mango' });
     zones.push({ x, z, hw: 1.2, hd: 1.2, ry: 0 });
   }
+  K.setFar(false);
   // a few parked vehicles along the kerbs
-  for (const [r, s, sd, kind] of [[PH, sPH(-196), 1, 'pickup'], [PH, sPH(-236), -1, 'sedan'], [PH, sPH(-258), 1, 'pickup'], [PH, sPH(-290), 1, 'sedan'], [PH, sPH(-372), -1, 'pickup'], [PH, sPH(-388), 1, 'sedan'], [MW, sMW(-72), 1, 'pickup'], [MW, sMW(-44), -1, 'sedan'], [MW, sMW(40), 1, 'pickup'], [MW, sMW(62), -1, 'sedan']]) {
+  for (const [r, s, sd, kind] of [[PH, sPH(-196), 1, 'pickup'], [PH, sPH(-236), -1, 'sedan'], [PH, sPH(-258), 1, 'pickup'], [PH, sPH(-292), 1, 'sedan'], [PH, sPH(-372), -1, 'pickup'], [PH, sPH(-388), 1, 'sedan'], [MW, sMW(-72), 1, 'pickup'], [MW, sMW(-44), -1, 'sedan'], [MW, sMW(40), 1, 'pickup'], [MW, sMW(62), -1, 'sedan']]) {
     const a = r.at(s, sd * (r.w / 2 - 1.15)); P.car(a.x, a.z, a.ry + (sd < 0 ? 0 : PI), kind);
   }
+  { const a = PH.at(sPH(-276), 3.3); P.songthaew(a.x, a.z, a.ry + PI); }
   for (const [z, sd, n] of [[-200, -1, 3], [-248, 1, 2], [-352, -1, 3], [-380, 1, 2], [-298, 1, 2]]) for (let i = 0; i < n; i++) { const a = W.pk(z - i * 1.0, sd * 4.05); P.scooter(a.x, a.z, (sd < 0 ? PI : 0) + sd * rnd(0.5, 0.8)); }
+  K.setFar(true);
   // distant hills ring
   for (let i = 0; i < 60; i++) {
     const a = i / 60 * PI * 2 + rnd(-0.05, 0.05), r = rnd(700, 900), h = rnd(55, 120), w = rnd(150, 240);
