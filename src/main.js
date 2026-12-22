@@ -1,0 +1,178 @@
+import * as THREE from 'three';
+import { createCtx } from './core/ctx.js';
+
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const showErr = (e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e && e.stack || e) + '\n'; console.error(e); };
+addEventListener('error', (e) => showErr(e.error || e.message));
+addEventListener('unhandledrejection', (e) => showErr(e.reason));
+
+// ---------- renderer ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const mobile = matchMedia('(pointer:coarse)').matches || innerWidth < 820;
+renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.6 : 2));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2500);
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+});
+const ctx = createCtx(renderer, scene, camera);
+
+// ---------- modules ----------
+// ?stub=env,street,bike,rider loads placeholder modules (dev only)
+const STUB = (Q.get('stub') || '').split(',');
+const mod = (name, path) => import(STUB.includes(name) ? `../tools/stubs/${name}.js` : path);
+const [{ createEnvironment }, { buildStreet }, { createBike }, { createRider }] = await Promise.all([
+  mod('env', './env/env.js'), mod('street', './world/street.js'), mod('bike', './player/bike.js'), mod('rider', './player/rider.js'),
+]);
+const env = createEnvironment(ctx);
+const street = buildStreet(ctx);
+const bike = createBike(ctx);
+const rider = createRider(ctx);
+scene.add(bike.group);
+const sp = street.spawn;
+bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
+if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
+
+// ---------- game clock: 1 game hour = 2 real minutes ----------
+const HOURS_PER_SEC = 1 / 120;
+let hour = Q.has('hour') ? +Q.get('hour') : 7.0;
+let clockPaused = Q.has('hour');
+const fmt = (h) => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
+function setHour(h, fromSlider) {
+  if (h >= 11.5 && h < 14.5) { // daily nap
+    const prev = hour; h = (fromSlider && prev >= 14.5 && h < prev) ? 11.45 : 14.5;
+    if (!fromSlider || Math.abs(prev - h) > 0.5) toast('นอนกลางวัน · zzz', 'Nap time — you sleep through the midday sun');
+  }
+  if (h >= 24) { h = 5.6; toast('หลับฝันดี', 'You sleep until a misty dawn'); }
+  hour = h; env.setHour(h); $('clock').textContent = fmt(h); $('tod').value = h;
+}
+setHour(hour);
+$('clock').onclick = () => $('timebar').classList.toggle('on');
+$('tod').oninput = (e) => { clockPaused = true; setHour(+e.target.value, true); };
+
+// ---------- toasts / places ----------
+let toastT = 0;
+function toast(th, en) { const t = $('toast'); t.querySelector('.th').textContent = th || ''; t.querySelector('.en').textContent = en; t.classList.add('on'); toastT = 3.2; }
+let lastPoi = null;
+
+// ---------- input ----------
+const input = { throttle: 0, brake: 0, steer: 0 };
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; startSound(); });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+const joy = $('joy'), knob = $('knob'); let joyId = null, jx = 0, jy = 0;
+function joyMove(e) {
+  const r = joy.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
+  if (d > R) { dx *= R / d; dy *= R / d; }
+  jx = dx / R; jy = dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(joyId); joyMove(e); startSound(); });
+joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
+const joyEnd = (e) => { if (e.pointerId !== joyId) return; joyId = null; jx = jy = 0; knob.style.transform = ''; };
+joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+let soundOn = false;
+function startSound() { if (!soundOn && bike.sound) { soundOn = true; try { bike.sound.start(); } catch (e) { console.warn(e); } } }
+function readInput() {
+  const k = (a) => a.some((x) => keys[x]);
+  let t = Math.max(0, -jy), b = Math.max(0, jy), s = jx;
+  if (k(['w', 'arrowup'])) t = 1;
+  if (k(['s', 'arrowdown'])) b = 1;
+  if (k(['a', 'arrowleft'])) s = -1;
+  if (k(['d', 'arrowright'])) s = 1;
+  input.throttle = t < 0.12 ? 0 : t; input.brake = b < 0.12 ? 0 : b;
+  input.steer = Math.abs(s) < 0.08 ? 0 : s;
+}
+
+// ---------- camera ----------
+const CAMS = [{ d: 4.8, h: 1.9, look: 1.15 }, { d: 8.5, h: 3.4, look: 1.0 }, { d: 3.0, h: 1.35, look: 1.25 }];
+let camI = 0;
+$('camBtn').onclick = () => { camI = (camI + 1) % CAMS.length; };
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
+let camHeading = 0;
+
+// ---------- wardrobe / viewer mode ----------
+let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
+const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
+const outfitsEl = $('outfits');
+for (const o of rider.outfits) {
+  const b = document.createElement('button'); b.className = 'pill'; b.textContent = o.name; b.dataset.id = o.id;
+  b.onclick = () => { rider.setOutfit(o.id); markOutfit(o.id); };
+  outfitsEl.appendChild(b);
+}
+let curOutfit = Q.get('outfit') || rider.outfits[0]?.id;
+function markOutfit(id) { curOutfit = id; for (const b of outfitsEl.children) b.classList.toggle('sel', b.dataset.id === id); }
+markOutfit(curOutfit);
+const standSpot = new THREE.Vector3();
+function setMode(m) {
+  mode = m; document.body.classList.toggle('viewer', m === 'viewer'); $('wardrobe').classList.toggle('on', m === 'viewer');
+  if (m === 'viewer') {
+    rider.setPose('stand');
+    scene.add(rider.group);
+    // stand beside the bike, on its left, facing the camera side
+    const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
+    standSpot.set(s.x + ox, 0, s.z + oz);
+    rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
+    orb.yaw = s.heading + 0.4; orb.dist = 2.6;
+  } else {
+    rider.setPose('ride'); rider.attachTo(bike);
+  }
+}
+$('wardBtn').onclick = () => setMode(mode === 'viewer' ? 'ride' : 'viewer');
+$('rideBtn').onclick = () => setMode('ride');
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
+addEventListener('pointermove', (e) => { if (drag) { orb.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; orb.pitch = Math.max(-0.35, Math.min(0.8, drag.pitch + (e.clientY - drag.y) * 0.005)); } });
+addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('wheel', (e) => { if (mode === 'viewer') orb.dist = Math.max(0.7, Math.min(6, orb.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
+setMode(mode);
+
+// ---------- loop ----------
+const timer = new THREE.Timer(); timer.connect?.(document);
+let fpsAcc = 0, fpsN = 0;
+function frame() {
+  timer.update(); const dt = Math.min(timer.getDelta(), 0.05);
+  if (!clockPaused) setHour(hour + dt * HOURS_PER_SEC);
+  readInput();
+  const s = bike.state;
+  if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0 }, street.bounds);
+  rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean });
+  street.update?.(dt);
+  for (const f of ctx.updaters) f(dt, ctx);
+
+  if (mode === 'ride') {
+    const c = CAMS[camI];
+    // camera heading lags the bike for a smooth swing into turns
+    let dh = s.heading - camHeading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    camHeading += dh * Math.min(1, dt * 3.2);
+    tmp.set(s.x + Math.sin(camHeading) * c.d, c.h, s.z + Math.cos(camHeading) * c.d);
+    camPos.lerp(tmp, camPos.lengthSq() ? Math.min(1, dt * 6) : 1);
+    camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look, s.z - Math.cos(s.heading) * 2.5);
+    camera.position.copy(camPos); camera.lookAt(camLook);
+  } else {
+    const tgt = tmp.copy(standSpot).setY(orb.dist < 1.4 ? 1.62 : 1.05);
+    camera.position.set(tgt.x + Math.sin(orb.yaw) * orb.dist * Math.cos(orb.pitch), tgt.y + Math.sin(orb.pitch) * orb.dist, tgt.z + Math.cos(orb.yaw) * orb.dist * Math.cos(orb.pitch));
+    camera.lookAt(tgt);
+  }
+  env.update(dt, tmp.set(s.x, 0, s.z));
+
+  // places
+  let near = null;
+  for (const p of street.pois) if (Math.hypot(p.x - s.x, p.z - s.z) < p.r) near = p;
+  if (near !== lastPoi) { lastPoi = near; if (near) { toast(near.thai, near.name); $('place').textContent = near.name; } }
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
+
+  renderer.render(scene, camera);
+  if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
+}
+renderer.setAnimationLoop(frame);
+setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
+
+// test hooks
+window.nan = { ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

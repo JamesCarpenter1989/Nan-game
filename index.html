@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a1410">
+<title>Nan</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink:#fff7ea; --glass:rgba(28,20,14,.55); --gold:#f0c27a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#1a1410; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); touch-action:none; user-select:none; -webkit-user-select:none; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hud { position:fixed; z-index:5; }
+  #top { top:max(10px,env(safe-area-inset-top)); left:12px; right:12px; display:flex; gap:8px; align-items:center; pointer-events:none; }
+  .pill { pointer-events:auto; background:var(--glass); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:1px solid rgba(255,235,200,.18); border-radius:999px; padding:8px 14px; font-size:14px; line-height:1; }
+  #clock { font-variant-numeric:tabular-nums; font-weight:600; letter-spacing:.02em; }
+  #place { margin-left:auto; font-size:13px; opacity:.9; max-width:48vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button.pill { color:var(--ink); cursor:pointer; font:inherit; font-size:14px; }
+  #timebar { top:calc(max(10px,env(safe-area-inset-top)) + 46px); left:12px; right:12px; display:none; }
+  #timebar.on { display:flex; gap:10px; align-items:center; }
+  #timebar input { flex:1; accent-color:var(--gold); }
+  #joy { left:max(18px,env(safe-area-inset-left)); bottom:max(22px,env(safe-area-inset-bottom)); width:150px; height:150px; border-radius:50%; background:radial-gradient(circle,rgba(255,240,215,.10),rgba(255,240,215,.04)); border:1.5px solid rgba(255,235,200,.25); }
+  #knob { position:absolute; left:50%; top:50%; width:62px; height:62px; margin:-31px 0 0 -31px; border-radius:50%; background:rgba(255,240,215,.32); border:1.5px solid rgba(255,240,215,.55); }
+  #right { right:max(16px,env(safe-area-inset-right)); bottom:max(26px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; align-items:flex-end; }
+  #toast { left:50%; top:22%; transform:translateX(-50%); text-align:center; opacity:0; transition:opacity .6s; pointer-events:none; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  #toast.on { opacity:1; }
+  #toast .th { font-size:15px; color:var(--gold); }
+  #toast .en { font-size:22px; font-weight:650; margin-top:2px; }
+  #wardrobe { inset:auto 0 0 0; padding:14px 14px max(16px,env(safe-area-inset-bottom)); display:none; background:linear-gradient(transparent,rgba(20,14,10,.85) 30%); }
+  #wardrobe.on { display:block; }
+  #wardrobe h3 { margin:0 0 10px 4px; font-size:15px; font-weight:600; color:var(--gold); }
+  #outfits { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; }
+  #outfits button { flex:0 0 auto; }
+  #outfits button.sel { background:rgba(240,194,122,.85); color:#22170e; }
+  #load { position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#1a1410; transition:opacity .8s; }
+  #load .t { font-size:42px; letter-spacing:.06em; font-weight:300; }
+  #load .s { margin-top:8px; opacity:.7; font-size:14px; }
+  #err { position:fixed; left:10px; right:10px; bottom:10px; z-index:10; background:#5a1a12; color:#fff; padding:10px; font:12px monospace; white-space:pre-wrap; display:none; border-radius:8px; }
+  body.viewer #joy, body.viewer #right .ride { display:none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load"><div class="t">น่าน · Nan</div><div class="s">Loading the town…</div></div>
+<div id="top" class="hud">
+  <button id="clock" class="pill">07:00</button>
+  <div id="place" class="pill">Phakong Road</div>
+</div>
+<div id="timebar" class="hud"><span class="pill">Time</span><input id="tod" type="range" min="5" max="23.9" step="0.05" value="7"></div>
+<div id="joy" class="hud"><div id="knob"></div></div>
+<div id="right" class="hud">
+  <button id="wardBtn" class="pill">👕 Wardrobe</button>
+  <button id="camBtn" class="pill ride">🎥 Camera</button>
+</div>
+<div id="toast" class="hud"><div class="th"></div><div class="en"></div></div>
+<div id="wardrobe" class="hud"><h3>What are you wearing today?</h3><div id="outfits"></div><div style="margin-top:10px"><button id="rideBtn" class="pill">🏍️ Ride</button></div></div>
+<div id="err"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
