@@ -14,7 +14,7 @@ const mobile = matchMedia('(pointer:coarse)').matches || innerWidth < 820;
 renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.6 : 2));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2500);
 addEventListener('resize', () => {
@@ -39,6 +39,7 @@ const sp = street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
+let toastT = 0;
 // ---------- game clock: 1 game hour = 2 real minutes ----------
 const HOURS_PER_SEC = 1 / 120;
 let hour = Q.has('hour') ? +Q.get('hour') : 7.0;
@@ -57,7 +58,6 @@ $('clock').onclick = () => $('timebar').classList.toggle('on');
 $('tod').oninput = (e) => { clockPaused = true; setHour(+e.target.value, true); };
 
 // ---------- toasts / places ----------
-let toastT = 0;
 function toast(th, en) { const t = $('toast'); t.querySelector('.th').textContent = th || ''; t.querySelector('.en').textContent = en; t.classList.add('on'); toastT = 3.2; }
 let lastPoi = null;
 
@@ -119,7 +119,7 @@ function setMode(m) {
     const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
     standSpot.set(s.x + ox, 0, s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
-    orb.yaw = s.heading + 0.4; orb.dist = 2.6;
+    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.6;
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
   }
@@ -141,7 +141,7 @@ function frame() {
   if (!clockPaused) setHour(hour + dt * HOURS_PER_SEC);
   readInput();
   const s = bike.state;
-  if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0 }, street.bounds);
+  if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
   rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean });
   street.update?.(dt);
   for (const f of ctx.updaters) f(dt, ctx);
