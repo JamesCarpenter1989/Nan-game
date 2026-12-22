@@ -180,7 +180,7 @@ function frame() {
   if (near !== lastPoi) { lastPoi = near; if (near) { toast(near.thai, near.name); $('place').textContent = near.name; } }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
 
-  renderer.render(scene, camera);
+  if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
 renderer.setAnimationLoop(frame);

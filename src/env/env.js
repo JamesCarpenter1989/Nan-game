@@ -3,10 +3,14 @@
 // stars, sun/moon DirectionalLight with one shadow map, hemisphere light, fog,
 // scene.environment (PMREM of the sky), mist billboards + light shafts (one draw call).
 import * as THREE from 'three';
+import { SunLight } from './sunshadow.js';
+import { createPost } from './post.js';
 import { SKY_VERT, SKY_FRAG, STAR_VERT, STAR_FRAG, MIST_VERT, MIST_FRAG } from './shaders.js';
 
 // r155+ lights are physical; the mockup was tuned with legacy lights (x PI).
 const SUN_K = 2.55, HEMI_K = 2.3;
+// round 2: more contrast — brighter sun, less flat fill on clear days
+const SUN_BOOST = 0.22, HEMI_CUT = 0.2, ENV_CUT = 0.22;
 
 // h, sun colour, sun I, hemi sky, hemi ground, hemi I, sky top, sky horizon, fog, exposure, night
 const KEYS = [
@@ -70,6 +74,12 @@ export function createEnvironment(ctx) {
   const sc = sun.shadow.camera; sc.left = -SH_EXT; sc.right = SH_EXT; sc.top = SH_EXT; sc.bottom = -SH_EXT; sc.near = 1; sc.far = SH_DIST * 2; sc.updateProjectionMatrix();
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = isMobile ? 0.07 : 0.04; sun.shadow.radius = 2.5;
   scene.add(sun); scene.add(sun.target);
+  // 'high' quality: two-cascade sun (crisp ~18 m near cascade + soft far cascade out to 130 m)
+  const sunC = new SunLight(0xffdcb2, 1);
+  sunC.castShadow = true; sunC.shadow.mapSize.set(2048, 2048);
+  sunC.shadow.camera.near = 0.5; sunC.shadow.camera.far = 130; sunC.shadow.splitDistance = 18;
+  sunC.shadow.bias = -0.00012; sunC.shadow.normalBias = 0.03; sunC.shadow.radius = 1.6;
+  sunC.visible = false; scene.add(sunC);
 
   scene.fog = new THREE.Fog(0xe2d2b6, 80, 1050);
   scene.background = new THREE.Color(0xe2d2b6);
@@ -160,6 +170,7 @@ export function createEnvironment(ctx) {
   }
 
   // ---------- state ----------
+  const PP = { ao: 0.9, bloom: 0.2, threshold: 1.4, vignette: 0.3, contrast: 0.3, saturation: 1.12, warmth: 1 };
   let hour = 9, night = 0, mist = 0, time = 0, mistiness = 1, lastApplied = -1, dirty = true;
   const weather = { overcast: 0, rain: 0 };
   const sunDir = new THREE.Vector3(), lightDir = new THREE.Vector3(), moonDir = U.uMoonDir.value;
@@ -207,13 +218,20 @@ export function createEnvironment(ctx) {
       lightDir.copy(moonDir); sun.color.copy(MOON_COL);
       sun.intensity = 0.8 * moonK * (1 - ov * 0.6);
     }
+    sun.intensity *= 1 + SUN_BOOST * dayK;
     sun.shadow.autoUpdate = sun.intensity > 0.002;
     sun.shadow.radius = 2.5 + ov * 3 + mistE * 1.5;
+    sunC.color.copy(sun.color); sunC.intensity = sun.intensity; sunC.position.copy(lightDir); sunC.updateMatrixWorld();
+    sunC.shadow.autoUpdate = sun.shadow.autoUpdate; sunC.shadow.radius = 1.6 + ov * 3 + mistE * 1.2;
 
     hemi.color.copy(A[3]).lerp(B[3], t).lerp(cT.copy(OVC_HEMI).multiplyScalar(lum), ov * 0.6);
     hemi.groundColor.copy(A[4]).lerp(B[4], t);
-    hemi.intensity = (L(5) + mistE * 0.08 * dayK) * HEMI_K * (1 + ov * 0.45 * dayK);
-    scene.environmentIntensity = (0.55 + 0.25 * ov) * (1 - night * 0.35);
+    const flat = Math.max(ov, mistE * 0.6); // clear days get a stronger sun-vs-shade ratio
+    hemi.intensity = (L(5) + mistE * 0.08 * dayK) * HEMI_K * (1 + ov * 0.45 * dayK) * (1 - HEMI_CUT * dayK * (1 - flat));
+    scene.environmentIntensity = (0.55 + 0.25 * ov) * (1 - night * 0.35) * (1 - ENV_CUT * dayK * (1 - flat));
+    // post look
+    PP.bloom = 0.16 + 0.62 * night + 0.1 * mistE * dayK; PP.threshold = 1.5 - 0.62 * night;
+    PP.ao = 0.9 - 0.25 * night; PP.contrast = 0.3 - 0.1 * night - 0.08 * mistE; PP.saturation = 1.12; PP.warmth = 1 - 0.5 * night; PP.vignette = 0.3;
 
     const fogT = clamp01(mistE + rain * 0.35);
     scene.fog.near = 70 - fogT * 60; scene.fog.far = (1050 - fogT * 810) * (1 - ov * 0.22);
@@ -266,7 +284,41 @@ export function createEnvironment(ctx) {
     sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
   }
 
+  // ---------- quality + rendering ----------
+  const post = createPost(renderer);
+  const QS = new URLSearchParams(location.search).get('q');
+  let quality = 'low', autoQ = !QS, fpsT = 0, fpsN = 0, slow = 0, lastT = 0, warm = 0;
+  renderer.info.autoReset = false; // so ?debug counts every pass of the frame
+  function setQuality(q, manual = true) {
+    q = q === 'high' && post.supported ? 'high' : 'low';
+    if (manual) autoQ = false;
+    if (q === quality) return quality;
+    quality = q; const hi = q === 'high';
+    sunC.visible = hi; sun.visible = !hi;
+    if (vig) vig.style.display = hi ? 'none' : '';
+    if (!hi) post.dispose();
+    ctx.env.quality = q;
+    return q;
+  }
+  function render(sc, cam) {
+    if (sc && sc.isCamera) { cam = sc; sc = scene; }
+    sc = sc || scene; cam = cam || camera;
+    renderer.info.reset();
+    if (quality === 'high') post.render(sc, cam, PP);
+    else { renderer.setRenderTarget(null); renderer.render(sc, cam); }
+    // auto fallback: drop to low if the frame rate stays under ~35 fps for 4 s
+    const now = performance.now(), d = now - lastT; lastT = now;
+    if (autoQ && quality === 'high' && d < 2500 && !document.hidden) {
+      warm += d;
+      if (warm > 6000) {
+        fpsT += d; fpsN++;
+        if (fpsT >= 1000) { slow = fpsN * 1000 / fpsT < 35 ? slow + 1 : 0; fpsT = fpsN = 0; if (slow >= 4) setQuality('low', false); }
+      }
+    }
+  }
+
   const api = {
+    render, setQuality, get quality() { return quality; }, sunCascades: sunC, postParams: PP,
     setHour(h) { if (h !== lastApplied || dirty) apply(h); },
     update(dt, focus) {
       time += dt;
@@ -290,8 +342,9 @@ export function createEnvironment(ctx) {
     setMistiness(m) { mistiness = clamp01(m); dirty = true; envDirty = true; },
     get hour() { return hour; }, get night() { return night; }, get mist() { return mist; },
     get weather() { return weather; }, sun, hemi,
-    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); if (vig) vig.remove(); },
+    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); post.dispose(); if (vig) vig.remove(); },
   };
+  setQuality(QS === 'low' ? 'low' : 'high', false);
   apply(ctx.env.hour ?? 9);
   return api;
 }
