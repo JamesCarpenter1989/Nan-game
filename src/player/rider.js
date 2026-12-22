@@ -2,7 +2,7 @@
 // Contract: createRider(ctx) -> { group, outfits, setOutfit(id), setPose('stand'|'ride'), attachTo(bike), update(dt, {speed, steer, lean}) }
 import * as THREE from 'three';
 import { createSkeleton, BI, jpos } from './rider/skeleton.js';
-import { buildSkin, buildEyes, buildHair, buildBeard, buildEarring } from './rider/head.js';
+import { buildSkin, buildEyes, buildHair, buildBeard, buildEarring, buildLids } from './rider/head.js';
 import { paintFace, paintEye, paintHair, paintBeardShell, SKIN } from './rider/headtex.js';
 import { buildTop, buildBottom, buildSkinParts } from './rider/body.js';
 import { paintTop, paintBottom } from './rider/clothtex.js';
@@ -11,8 +11,8 @@ import { clamp, lerp, makeCanvas, noiseCanvas, overlay, rgb } from './rider/util
 const TEE = { kind: 'tee', color: 0xf1ede4, fabric: 'jersey' };
 const OUTFITS = [
   { id: 'denim', name: 'Denim & olive', seed: 3,
-    top: { kind: 'shirt', fabric: 'denim', color: 0x6c92c0, reverse: 0x9db9da, tucked: true, hem: 1.012, ease: 0.034, sleeveEase: 0.017, sleeves: 'rolled', collar: 'point', collarGap: 0.07, drop: 0.012, stitch: 0xe8dcc0, buttons: 0xd9cfbd, flut: 0.5 },
-    inner: TEE, bottom: { color: 0x6f775c, fabric: 'twill', cargo: true, width: 1.08, hem: 0.1 }, beltColor: 0x5c3a24, shoes: 'lug', shoeColor: 0x5a3020 },
+    top: { kind: 'shirt', fabric: 'denim', color: 0x6c92c0, reverse: 0x9db9da, tucked: true, hem: 1.012, ease: 0.034, sleeveEase: 0.017, sleeves: 'rolled', collar: 'point', collarGap: 0.07, stitch: 0xe8dcc0, buttons: 0xd9cfbd, flut: 0.5 },
+    inner: TEE, bottom: { color: 0x6f775c, fabric: 'twill', cargo: true, width: 1.04, hem: 0.1 }, beltColor: 0x5c3a24, shoes: 'lug', shoeColor: 0x5a3020 },
   { id: 'sage', name: 'Sage & whites', seed: 4,
     top: { kind: 'overshirt', fabric: 'twill', color: 0x97a98c, open: 0.028, openTop: 1.35, hem: 0.9, ease: 0.03, sleeveEase: 0.02, collar: 'point', leaf: 0.05, collarGap: 0.085, spread: 0.2, stitch: 0xb9c7ad, flut: 0.8 },
     inner: { kind: 'shirt', color: 0x6d94c8, fabric: 'twill' }, bottom: { color: 0xe6e3d9, fabric: 'twill', width: 1.03, hem: 0.095, stitch: 0xcfcabb }, beltColor: 0x1b1b1c, shoes: 'lug', shoeColor: 0x5a3020 },
@@ -35,6 +35,7 @@ const OUTFITS = [
     top: { kind: 'bomber', fabric: 'suede', color: 0xa67646, rib: 0x7a5632, open: 0.03, openTop: 1.35, hem: 0.975, ease: 0.032, sleeveEase: 0.02, hemTight: 0.016, collar: 'rib', cuff: 'rib', stitch: 0x7a5632, flut: 0.3 },
     inner: { kind: 'tee', color: 0xe9e2cf, fabric: 'jersey' }, bottom: { color: 0xb0986a, fabric: 'camo', width: 1.05, hem: 0.125, stitch: 0x7a6a44 }, beltColor: 0x3a2416, shoes: 'loafer', shoeColor: 0x4a2a1a, sockColor: 0xe6dfcd },
 ];
+const BLINK = -0.68;
 const ROUGH = { leather: 0.42, suede: 1, quilt: 0.6 };
 
 export function createRider(ctx) {
@@ -57,6 +58,9 @@ export function createRider(ctx) {
   const btx = paintBeardShell();
   const beard = new THREE.Mesh(buildBeard(head, ho), new THREE.MeshLambertMaterial({ map: btx.map, alphaMap: btx.alpha, alphaTest: 0.42, vertexColors: true })); B.head.add(beard);
   const ring = new THREE.Mesh(buildEarring(ho), new THREE.MeshStandardMaterial({ color: 0xdadade, metalness: 1, roughness: 0.22 })); B.head.add(ring);
+
+  const lidB = buildLids(ho), lids = new THREE.Mesh(lidB.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.7 })); lids.position.fromArray(lidB.pivot); B.head.add(lids);
+  let blinkT = 2, blink = 0;
 
   // ---------------- body / outfits ----------------
   const handTex = (() => { const c = makeCanvas(128), x = c.getContext('2d'); x.fillStyle = rgb(SKIN[0] - 6, SKIN[1] - 8, SKIN[2] - 8); x.fillRect(0, 0, 128, 128); overlay(x, noiseCanvas(128, 16, 8, 1.5), 'soft-light', 0.2, 1); x.strokeStyle = 'rgba(70,45,30,0.06)'; x.lineWidth = 0.8; for (let i = 0; i < 260; i++) { const px = (i * 37.7) % 128, py = (i * 53.3) % 128; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 2, py + 5); x.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
@@ -104,13 +108,13 @@ export function createRider(ctx) {
   function solveLean() {
     if (!bike) return; const an = bike.anchors; let lo = 0, hi = 0.85;
     const want = L.arm1 + L.arm2 + 0.045;
-    for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; B.hips.position.set(an.seat.x, an.seat.y + 0.135, an.seat.z + 0.02); spineRide(mid); chain(B.armR, m1); a.setFromMatrixPosition(m1); const dist = a.distanceTo(an.gripR); if (dist > want * 0.93) lo = mid; else hi = mid; }
+    for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; B.hips.position.set(an.seat.x, an.seat.y + 0.118, an.seat.z + 0.02); spineRide(mid); chain(B.armR, m1); a.setFromMatrixPosition(m1); const dist = a.distanceTo(an.gripR); if (dist > want * 0.93) lo = mid; else hi = mid; }
     rideLean = clamp((lo + hi) / 2, 0.05, 0.8);
   }
   const handF = V(0, -0.3, -0.954), handN = V(0, -0.954, 0.3);
   function applyRide(st) {
     const an = bike.anchors, br = Math.sin(T * 1.6), sp = clamp(spd / 16);
-    B.hips.position.set(an.seat.x, an.seat.y + 0.135 + br * 0.0015, an.seat.z + 0.02);
+    B.hips.position.set(an.seat.x, an.seat.y + 0.118 + br * 0.0015, an.seat.z + 0.02);
     spineRide(rideLean + sp * 0.05 + br * 0.006);
     B.hips.rotation.z = -leanS * 0.15; B.chest.rotation.y = -look * 0.12; B.chest.rotation.z = leanS * 0.1;
     B.neck.rotation.set(rideLean * 0.35 + 0.05, -look * 0.35, 0); B.head.rotation.set(rideLean * 0.42 + 0.07, -look * 0.5, look * 0.06);
@@ -118,13 +122,13 @@ export function createRider(ctx) {
       const sx = side === 'R' ? 1 : -1, grip = an['grip' + side], peg = an['peg' + side];
       // arm: wrist sits behind and above the grip so the palm rests on it
       a.copy(grip).addScaledVector(handF, -0.08).addScaledVector(handN, -0.03);
-      const tgt = V().copy(a); ik(B['arm' + side], B['fore' + side], L.arm1, L.arm2, tgt, V(sx * 0.7, -1, 0.35), -1);
+      const tgt = V().copy(a); ik(B['arm' + side], B['fore' + side], L.arm1, L.arm2, tgt, V(sx * 0.32, -1, 0.3), -1);
       d.set(-sx, 0, 0);                                                     // thumb direction
       if (side === 'R') m3.makeBasis(V().copy(handN).negate(), V().copy(handF).negate(), V().copy(d).negate()); else m3.makeBasis(handN, V().copy(handF).negate(), V().copy(d).negate());
       q3.setFromRotationMatrix(m3); orient(B['hand' + side], q3);
       fingers(side, 1.05, 1.25, [0.5, 0.2, -0.55]);
       // leg: ankle above the peg
-      const ft2 = V(peg.x, peg.y + 0.1, peg.z + 0.05); ik(B['thigh' + side], B['shin' + side], L.leg1, L.leg2, ft2, V(sx * 0.42, 0.25, -1), 1);
+      const ft2 = V(peg.x, peg.y + 0.1, peg.z + 0.05); ik(B['thigh' + side], B['shin' + side], L.leg1, L.leg2, ft2, V(sx * 0.1, 0.3, -1), 1);
       q3.setFromEuler(new THREE.Euler(-0.1, -sx * 0.1, 0, 'YXZ')); orient(B['foot' + side], q3);
     }
   }
@@ -137,7 +141,7 @@ export function createRider(ctx) {
     ik(B.thighR, B.shinR, L.leg1, L.leg2, V(0.105, 0.085, 0.02), V(0.1, 0, -1), 1); q3.setFromEuler(new THREE.Euler(0, -0.13, 0)); orient(B.footR, q3);
     ik(B.thighL, B.shinL, L.leg1, L.leg2, V(-0.135, 0.087, -0.055), V(-0.3, 0, -1), 1); q3.setFromEuler(new THREE.Euler(0, 0.3, 0)); orient(B.footL, q3);
     for (const side of ['R', 'L']) { const sx = side === 'R' ? 1 : -1, k = side === 'R' ? 1 : 0.8;
-      B['arm' + side].rotation.set(0.05 * k + br * 0.004, 0, sx * (0.135 + br * 0.004)); B['arm' + side].position.y = B['arm' + side].userData.bind.y + br * 0.0025;
+      B['arm' + side].rotation.set(0.05 * k + br * 0.004, 0, sx * (0.085 + br * 0.004)); B['arm' + side].position.y = B['arm' + side].userData.bind.y + br * 0.0025;
       B['fore' + side].rotation.set(0.2 * k, 0, -sx * 0.04); B['hand' + side].rotation.set(0.05, sx * 0.25, -sx * 0.06);
       fingers(side, 0.3, 0.45, [0, 0, 0]); }
   }
@@ -147,9 +151,11 @@ export function createRider(ctx) {
     T += dt; const k = Math.min(1, dt * 5);
     spd = lerp(spd, Math.abs(st.speed || 0), k); look = lerp(look, clamp((st.steer || 0) * 1.6, -1, 1), Math.min(1, dt * 4)); leanS = lerp(leanS, clamp(st.lean || 0, -0.6, 0.6), k);
     if (pose === 'ride' && bike) applyRide(st); else applyStand();
+    blinkT -= dt; if (blinkT < 0) { blink = 1; blinkT = 2.4 + Math.random() * 3.6; }
+    if (blink > 0) { blink = Math.max(0, blink - dt / 0.17); lids.rotation.x = BLINK * Math.sin(Math.PI * blink) ** 0.6; }
     const w = clamp(spd / 14);
     flutU.uT.value = T; flutU.uHair.value = 0.0005 + w * 0.0045; flutU.uCloth.value = 0.0002 + w * 0.007;
   }
   setOutfit(OUTFITS[0].id); applyStand();
-  return { group, outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name })), setOutfit, setPose, attachTo, update };
+  return { group, outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name })), setOutfit, setPose, attachTo, update, _lids: lids };
 }

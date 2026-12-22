@@ -17,7 +17,7 @@ export function invU(u) { // -> theta
 export const invV = (v) => Y0 + v / VS * (Y1 - Y0);
 
 // horizontal sections: y, half width, front depth, back depth
-const SEC = [[-13.6, 3.3, 8.3, 5], [-12, 4.3, 9.0, 5], [-10.5, 5.0, 9.25, 5.2], [-9, 5.65, 9.4, 5.6], [-7, 6.3, 9.55, 6.6], [-4.5, 6.8, 9.6, 7.9], [-2, 7.1, 9.4, 9.1], [0, 7.25, 9.25, 9.8], [1.5, 7.45, 9.5, 10.1], [3, 7.55, 9.6, 10.2]];
+const SEC = [[-13.6, 3.4, 8.75, 5], [-12, 4.4, 9.25, 5], [-10.5, 5.0, 9.25, 5.2], [-9, 5.65, 9.4, 5.6], [-7, 6.3, 9.55, 6.6], [-4.5, 6.8, 9.6, 7.9], [-2, 7.1, 9.4, 9.1], [0, 7.25, 9.25, 9.8], [1.5, 7.45, 9.5, 10.1], [3, 7.55, 9.6, 10.2]];
 function section(y) {
   if (y >= 3) { const k = Math.sqrt(Math.max(1e-4, 1 - ((y - 3) / 8.2) ** 2)); return [7.55 * k, 9.6 * k, 10.2 * k]; }
   return [spline(SEC, y, 1), spline(SEC, y, 2), spline(SEC, y, 3)];
@@ -46,7 +46,7 @@ export function basePoint(th, y) { const r = baseR(th, y); return [r * Math.sin(
 export function eyeLids(ax) {
   const t = (ax - EYE.x) / EYE.a; if (Math.abs(t) >= 1) return null;
   const tm = t + 0.12 * (1 - t * t);                       // upper-lid peak shifted towards the nose
-  const yu = EYE.y + 0.37 * Math.pow(1 - tm * tm, 0.72) + 0.07 * t;
+  const yu = EYE.y + 0.41 * Math.pow(1 - tm * tm, 0.72) + 0.07 * t;
   const yl = EYE.y - 0.24 * Math.pow(1 - t * t, 0.9) + 0.07 * t;
   return [yl, yu];
 }
@@ -54,7 +54,7 @@ export const mouthY = (x) => -7.35 + 0.055 * x * x;         // lip line, lifting
 export const lipTop = (x) => { const k = clamp(1 - (x / 2.55) ** 2); return mouthY(x) + 0.34 * Math.pow(k, 0.7) * (1 - 0.2 * Math.exp(-((x / 0.32) ** 2))); };
 export const lipBot = (x) => { const k = clamp(1 - (x / 2.3) ** 2); return mouthY(x) - 0.66 * Math.pow(k, 0.62); };
 
-const NOSE_A = [[-6.0, 0], [-5.45, 0.12], [-5.1, 0.9], [-4.8, 2.35], [-4.35, 2.9], [-3.6, 2.6], [-2.3, 1.92], [-1.1, 1.22], [0, 0.56], [1, 0.16], [2.2, 0]];
+const NOSE_A = [[-6.0, 0], [-5.45, 0.12], [-5.2, 1.1], [-4.9, 2.2], [-4.4, 2.72], [-3.6, 2.5], [-2.3, 1.92], [-1.1, 1.22], [0, 0.56], [1, 0.16], [2.2, 0]];
 const NOSE_S = [[-5.5, 1.1], [-4.3, 1.04], [-3.3, 0.9], [-2, 0.76], [0, 0.66], [1.5, 0.95]];
 
 // Sculpt brushes. p = [x,y,z] on the base surface -> displaced point (eye opening NOT yet cut).
@@ -88,7 +88,7 @@ export function sculpt(p) {
     dz -= 0.15 * Math.exp(-(((y - ym) / 0.1) ** 2)) * sstep(2.95, 2.45, x);
     dz -= 0.3 * G(2.7, mouthY(2.7), 0.36, 0.36);            // corners tucked in
     dz -= 0.3 * G(0, -9.0, 1.5, 0.5);                     // under-lip groove
-    dz += 0.6 * G(0, -11.4, 1.8, 1.4);                   // chin
+    dz += 0.8 * G(0, -11.3, 1.9, 1.4);                   // chin
     { // nasolabial fold: distance to segment
       const ax = 2.1, ay = -4.5, bx = 3.3, by = -7.9; const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2));
       const d2 = (x - ax - (bx - ax) * t) ** 2 + (y - ay - (by - ay) * t) ** 2; dz -= 0.15 * Math.exp(-d2 / 0.1);
@@ -135,7 +135,7 @@ export function beardDensity(a, y) {
   }
   d *= 1 - 0.45 * Math.exp(-(((x - 2.1) / 0.55) ** 2 + ((y + 8.8) / 0.6) ** 2));    // thinner below the mouth corners
   d *= 1 - 0.3 * Math.exp(-((x / 0.3) ** 2 + ((y + 6.0) / 0.5) ** 2));              // philtrum
-  if (y > mouthY(x) && x < 3.2) d *= 0.68;                                            // moustache is sparser
+  if (y > mouthY(x) && x < 3.2) d *= 0.95;                                            // moustache is sparser
   d *= lerp(0.62, 1, sstep(-6, -9.5, y));                                             // cheeks lighter than chin and jaw
   d *= lerp(1, 0.55, sstep(62, 80, a) * sstep(-4.5, -2.5, y));                       // faded sideburn join
   return d;

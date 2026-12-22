@@ -7,9 +7,9 @@ import { clamp, lerp, sstep, spline } from './util.js';
 export const TOP = { TORSO: [0, 0.42, 1, 1], SLEEVE: [0, 0, 0.6, 0.40], COLLAR: [0.62, 0.3, 1, 0.40], EXTRA: [0.62, 0.21, 1, 0.29], INNER: [0.62, 0, 1, 0.2], TY0: 0.84, TY1: 1.56, SY0: 0.80, SY1: 1.54 };
 export const BOT = { PELVIS: [0, 0.80, 1, 1], LEG: [0, 0, 0.5, 0.80], BOOT: [0.5, 0.40, 1, 0.80], SHAFT: [0.5, 0.20, 1, 0.40], BELT: [0.5, 0.12, 1, 0.19], SOCK: [0.5, 0.0, 1, 0.1], PY0: 0.80, PY1: 1.04, LY0: 0.04, LY1: 1.05 };
 
-const BODY = [[0.80, .165, .112, .02], [0.86, .176, .118, .018], [0.93, .180, .122, .018], [1.0, .168, .115, .015], [1.07, .157, .109, .012], [1.16, .161, .113, .012], [1.27, .173, .123, .012], [1.36, .183, .125, .015], [1.42, .186, .118, .018], [1.455, .165, .100, .022], [1.48, .12, .085, .03], [1.505, .087, .076, .04], [1.53, .078, .072, .042]];
+const BODY = [[0.80, .158, .108, .02], [0.86, .168, .114, .018], [0.93, .172, .117, .018], [1.0, .160, .111, .015], [1.07, .150, .105, .012], [1.16, .153, .109, .012], [1.27, .165, .117, .012], [1.36, .173, .119, .015], [1.42, .176, .114, .018], [1.455, .17, .100, .022], [1.48, .146, .088, .03], [1.505, .11, .079, .038], [1.53, .085, .073, .042]];
 const body = (y) => ({ hw: spline(BODY, y, 1), hd: spline(BODY, y, 2), cz: spline(BODY, y, 3) });
-const ARM = [[0.885, .029], [0.92, .032], [1.0, .041], [1.10, .046], [1.155, .047], [1.2, .049], [1.30, .053], [1.38, .057], [1.43, .058], [1.452, .052], [1.47, .035], [1.48, .012]];
+const ARM = [[0.885, .029], [0.92, .032], [1.0, .041], [1.10, .046], [1.155, .047], [1.2, .048], [1.30, .051], [1.38, .054], [1.43, .055], [1.452, .05], [1.47, .035], [1.48, .012]];
 const armR = (y) => spline(ARM, y, 1);
 const W = (n, w = 1) => [BI[n], w];
 const AX = JOINTS.armR[1];
@@ -24,6 +24,7 @@ function torso(g, o) {
     const b = body(Math.max(y, 0.8)), e = typeof o.ease === 'function' ? o.ease(y) : o.ease, gap = o.gap ? o.gap(y) : 0;
     return { c: [0, y, b.cz + (o.dz || 0)], rx: b.hw + e * (o.loose ? lerp(1, 0.4, sstep(1.0, 1.25, y)) : 0.4) + (o.loose ? 0.016 * sstep(1.06, 0.96, y) : 0) + (o.shoulder || 0) * sstep(1.29, 1.38, y) * sstep(1.49, 1.4, y), rz: b.hd + e, n: lerp(2.45, 2.05, sstep(1.3, 1.46, y)), v: (y - TOP.TY0) / (TOP.TY1 - TOP.TY0), w: torsoW(y), gap, fl: o.fl ? (t) => o.fl(y, t) : 0 };
   });
+  if (!o.noNeck) { const b = body(1.52); rings.push({ ...rings[rings.length - 1], c: [0, (o.yt || 1.508) + 0.003, b.cz], rx: 0.089, rz: 0.078, n: 2 }); }
   if (o.hemIn) { const r0 = rings[0]; rings.unshift({ ...r0, c: [0, r0.c[1] + 0.015, r0.c[2]], rx: r0.rx - 0.012, rz: r0.rz - 0.012 }, { ...r0, c: [0, r0.c[1] - 0.001, r0.c[2]] }); }
   return g[o.gap ? 'loftOpen' : 'loft'](rings, { seg: o.seg || 24, region: o.region || TOP.TORSO, uFn: o.uFn, post: (p) => { p[1] -= 0.026 * sstep(1.45, 1.5, p[1]) * sstep(0.03, -0.06, p[2]); },
     wfn: (p, t, w) => { const k = 0.6 * sstep(0.15, 0.22, Math.abs(p[0])) * sstep(1.33, 1.4, p[1]); return k > 0.01 ? [W('chest', 1 - k), W(p[0] > 0 ? 'armR' : 'armL', k)] : w; } });
@@ -86,8 +87,8 @@ export function buildTop(s) {
   const open = t.open || 0, hem = t.hem ?? 1.02;
   const gap = open ? (y) => open * lerp(0.25, 1, sstep(hem, hem + 0.12, y)) * lerp(1, t.openTop ?? 1.6, sstep(1.25, 1.5, y)) : null;
   const ease = (y) => (t.ease ?? 0.02) * (t.tucked ? lerp(0.3, 1.25, sstep(1.02, 1.1, y)) * lerp(1, 0.75, sstep(1.2, 1.4, y)) : 1) * lerp(1, 0.55, sstep(1.4, 1.5, y)) + (t.hemTight ? -t.hemTight * sstep(hem + 0.09, hem, y) : 0);
-  torso(g, { ease, yb: hem, gap, hemIn: !t.tucked, loose: !t.tucked, dz: 0, shoulder: t.sleeves === 'none' ? 0.02 : AX + 0.058 + (t.sleeveEase ?? 0.016) * 1.25 - 0.186 - 0.034, fl: t.flut ? (y, u) => t.flut * sstep(1.32, hem, y) * (0.4 + 0.6 * Math.abs(Math.cos(Math.PI * u))) : null });
-  if (t.sleeves !== 'none') sleeves(g, { ease: (y) => (t.sleeveEase ?? 0.016) * lerp(1, 1.25, sstep(1.25, 1.42, y)), yEnd: t.sleeves === 'rolled' ? 1.055 : 0.905, cuff: t.sleeves === 'rolled' ? 'roll' : (t.cuff || 'plain'), drop: t.drop || 0, flut: (t.flut || 0) * 0.5 });
+  torso(g, { ease, yb: hem, gap, hemIn: !t.tucked, loose: !t.tucked, dz: 0, shoulder: t.sleeves === 'none' ? 0.02 : AX + 0.058 + (t.sleeveEase ?? 0.016) * 1.08 - 0.176 - 0.028, fl: t.flut ? (y, u) => t.flut * sstep(1.32, hem, y) * (0.4 + 0.6 * Math.abs(Math.cos(Math.PI * u))) : null });
+  if (t.sleeves !== 'none') sleeves(g, { ease: (y) => (t.sleeveEase ?? 0.016) * lerp(1, 1.08, sstep(1.25, 1.42, y)), yEnd: t.sleeves === 'rolled' ? 1.055 : 0.905, cuff: t.sleeves === 'rolled' ? 'roll' : (t.cuff || 'plain'), drop: t.drop || 0, flut: (t.flut || 0) * 0.5 });
   else if (inn) sleeves(g, { ease: 0.012, yEnd: 0.905, cuff: 'rib', region: TOP.SLEEVE });
   // collar
   const c = t.collar;

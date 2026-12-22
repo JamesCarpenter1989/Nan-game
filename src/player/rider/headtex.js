@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, sstep, rng, makeCanvas, noiseCanvas, grainCanvas, overlay, rgb } from './util.js';
 import { EYE, DEG, U, V, invU, invV, frontPoint, eyeLids, mouthY, lipTop, lipBot, hairline, beardDensity } from './headshape.js';
 
-export const SKIN = [216, 170, 146];
+export const SKIN = [222, 179, 157];
 const HAIR = [40, 29, 23];
 
 function tex(c, srgb = true, aniso = 4) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
@@ -24,18 +24,18 @@ export function paintFace(S = 2048) {
   x.fillStyle = rgb(...SKIN); x.fillRect(0, 0, S, S);
   b.fillStyle = '#808080'; b.fillRect(0, 0, S, S);
   fblob(0, 4.3, 5.5, 2.6, [226, 184, 160], 0.5);                // forehead lighter
-  fblob(4.1, -3.3, 2.6, 2.1, [206, 128, 112], 0.5);            // rosy cheeks
+  fblob(4.1, -3.3, 2.6, 2.1, [214, 140, 126], 0.42);            // rosy cheeks
   fblob(0, -3.6, 1.5, 1.9, [206, 136, 118], 0.36);               // nose
   fblob(0, -4.5, 1.1, 0.8, [204, 126, 110], 0.3);
   fblob(3.2, -0.9, 1.9, 0.9, [180, 132, 120], 0.33);            // under-eye
-  fblob(3.1, 0.7, 2.0, 0.75, [190, 144, 122], 0.35);             // upper lid / brow shadow
+  fblob(3.2, 0.62, 2.0, 0.5, [176, 128, 108], 0.42);             // upper lid / brow shadow
   fblob(1.75, -0.2, 0.7, 1.1, [174, 124, 106], 0.4);            // inner eye corner
-  fblob(0, -8.6, 1.6, 0.5, [176, 124, 106], 0.3);
+  fblob(0, -9.0, 1.6, 0.5, [180, 130, 112], 0.3);
   for (const s of [1, -1]) { const [px, py] = tp(s * 88, -1); blob(x, px, py, 2.6 * PX, 3.8 * PX, [214, 140, 122], 0.4); }  // ears' surroundings
-  { const g = x.createLinearGradient(0, (1 - V(-11)) * S, 0, (1 - V(-21)) * S); g.addColorStop(0, rgb(200, 152, 128, 0)); g.addColorStop(0.3, rgb(196, 146, 122, 0.5)); g.addColorStop(1, rgb(202, 154, 130, 0.4)); x.fillStyle = g; x.fillRect(0, (1 - V(-11)) * S, S, S); }
+  { const g = x.createLinearGradient(0, (1 - V(-12.5)) * S, 0, (1 - V(-21)) * S); g.addColorStop(0, rgb(200, 152, 128, 0)); g.addColorStop(0.3, rgb(196, 146, 122, 0.5)); g.addColorStop(1, rgb(202, 154, 130, 0.4)); x.fillStyle = g; x.fillRect(0, (1 - V(-12.5)) * S, S, S); }
   // under-jaw ambient shadow
   x.save(); x.filter = `blur(${S / 90}px)`; x.strokeStyle = rgb(120, 78, 62, 0.42); x.lineWidth = 1.5 * PX; x.beginPath();
-  for (let a = -100; a <= 100; a += 4) { const [px, py] = tp(a, lerp(-12.6, -9.4, sstep(20, 90, Math.abs(a)))); a === -100 ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke(); x.restore();
+  for (let a = -100; a <= 100; a += 4) { const [px, py] = tp(a, lerp(-14.2, -10.2, sstep(20, 90, Math.abs(a)))); a === -100 ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke(); x.restore();
   // mottling + pores
   const n1 = noiseCanvas(256, 24, 3, 1.6), n2 = noiseCanvas(256, 64, 5, 1.8), gr = grainCanvas(256, 9, 90, 166);
   overlay(x, n1, 'soft-light', 0.08, S / 256 / 2); overlay(x, n2, 'soft-light', 0.1, S / 256 / 6); overlay(x, gr, 'soft-light', 0.14, 1);
@@ -50,9 +50,9 @@ export function paintFace(S = 2048) {
   for (let j = 0; j < M; j++) { const y = invV(1 - (j + 0.5) / M); for (let i = 0; i < M; i++) {
     const a = thCol[i], hl = hairline(a), o = (j * M + i) * 4;
     const hm = y > 11.3 ? 1 : sstep(hl - 0.25, hl + 0.55, y + (jit[o / 4] - 0.5) * 0.25);
-    const bd = beardDensity(a, y) * 0.5;
-    if (hm > bd) { d[o] = HAIR[0]; d[o + 1] = HAIR[1]; d[o + 2] = HAIR[2]; d[o + 3] = hm * 255; }
-    else { d[o] = 140; d[o + 1] = 104; d[o + 2] = 88; d[o + 3] = bd * 255; }
+    const bd = beardDensity(a, y) * 0.3;
+    if (hm > bd) { const sb = a < 85 ? sstep(-3, 1.5, y) : 1; d[o] = lerp(120, HAIR[0], sb); d[o + 1] = lerp(86, HAIR[1], sb); d[o + 2] = lerp(64, HAIR[2], sb); d[o + 3] = hm * lerp(0.55, 1, sb) * 255; }
+    else { d[o] = 150; d[o + 1] = 112; d[o + 2] = 92; d[o + 3] = bd * 255; }
   } }
   mx.putImageData(im, 0, 0); x.imageSmoothingQuality = 'high'; x.drawImage(mc, 0, 0, S, S);
 
@@ -70,34 +70,35 @@ export function paintFace(S = 2048) {
     stroke(px, py, up + (R() - 0.5) * 0.5, PX * (0.12 + R() * 0.22), 1 + R() * 1.2, [HAIR[0] + R() * 20, HAIR[1] + R() * 14, HAIR[2] + R() * 10], 0.25 + R() * 0.5, 0);
   }
   // ---- beard strokes ----
-  const bcol = (grey) => { const r = R(); if (r < grey) { const g = 140 + R() * 50; return [g, g - 6, g - 14]; } if (r < 0.5) return [34 + R() * 16, 25 + R() * 10, 20 + R() * 8]; if (r < 0.88) return [66 + R() * 22, 47 + R() * 14, 36 + R() * 10]; return [104 + R() * 22, 78 + R() * 16, 58 + R() * 12]; };
-  for (let i = 0; i < 85000; i++) {
-    const a = (R() * 2 - 1) * 100, aa = Math.abs(a), y = -13.5 + R() * 12.5, dn = beardDensity(aa, y);
-    if (R() > dn * 1.1) continue;
+  // short warm mid-brown stubble, drawn thin so the skin shows through; ash flecks on the chin
+  const bcol = (grey) => { const r = R(); if (r < grey) { const g = 168 + R() * 50; return [g, g - 6, g - 14]; } if (r < 0.36) return [54 + R() * 18, 38 + R() * 12, 28 + R() * 8]; if (r < 0.84) return [88 + R() * 24, 62 + R() * 16, 44 + R() * 12]; return [124 + R() * 24, 92 + R() * 18, 66 + R() * 14]; };
+  for (let i = 0; i < 100000; i++) {
+    const a = (R() * 2 - 1) * 100, aa = Math.abs(a), y = -16 + R() * 15, dn = beardDensity(aa, y);
+    if (R() > dn * 1.0) continue;
     const [px, py] = tp(a, y), sgn = Math.sign(a);
-    const mous = y > -7.1 && aa < 19;
+    const mous = y > -7.45 && aa < 19;
     const ang = Math.PI / 2 + (mous ? -sgn * 0.75 * sstep(0, 8, aa) : sgn * 0.55 * sstep(8, 60, aa)) + (R() - 0.5) * 0.7;
-    const grey = aa < 24 && y < -8.6 ? 0.17 : y < -8.8 ? 0.06 : 0.025;
-    stroke(px, py, ang, PX * (0.14 + R() * 0.2), 1.1 + R() * 1.0, bcol(grey), 0.4 + R() * 0.45, 170 + R() * 80);
+    const grey = aa < 26 && y < -9.3 ? 0.3 : y < -9.5 ? 0.1 : mous ? 0.08 : 0.04;
+    stroke(px, py, ang, PX * (0.13 + R() * 0.17), 0.9 + R() * 0.8, mous ? bcol(grey).map((v) => v + 16) : bcol(grey), 0.4 + R() * 0.4, 170 + R() * 80);
   }
   // ---- eyebrows ----
-  const browY = (hx) => hx < 3.8 ? lerp(1.38, 1.56, sstep(1.3, 3.8, hx)) : lerp(1.56, 1.16, sstep(3.8, 5.45, hx) ** 1.3);
-  const browT = (hx) => lerp(0.46, 0.13, sstep(2.8, 5.5, hx)) * sstep(1.2, 1.7, hx);
+  const browY = (hx) => hx < 3.9 ? lerp(1.24, 1.5, sstep(1.2, 3.9, hx)) : lerp(1.5, 1.08, sstep(3.9, 5.5, hx) ** 1.3);
+  const browT = (hx) => lerp(0.5, 0.15, sstep(2.8, 5.5, hx)) * sstep(1.05, 1.6, hx);
   for (const s of [1, -1]) {
     x.save(); x.filter = `blur(${S / 300}px)`; x.strokeStyle = rgb(80, 56, 42, 0.2); x.lineWidth = 0.3 * PX; x.beginPath();
     for (let hx = 1.7; hx <= 5.3; hx += 0.2) { const [px, py] = fp(s * hx, browY(hx)); hx === 1.7 ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke(); x.restore();
-    for (let i = 0; i < 760; i++) {
-      const hx = 1.3 + Math.pow(R(), 0.8) * 4.3, t = browT(hx); if (t < 0.03) continue;
+    for (let i = 0; i < 900; i++) {
+      const hx = 1.15 + Math.pow(R(), 0.8) * 4.3, t = browT(hx); if (t < 0.03) continue;
       const off = (R() - 0.5) * t, hy = browY(hx) + off; const [px, py] = fp(s * hx, hy);
       const outw = s > 0 ? 0 : Math.PI, k = s > 0 ? 1 : -1;
       const rise = hx < 1.9 ? -0.45 : hx < 3.8 ? -0.16 - off * 0.8 : 0.3 - off * 1.2;        // inner hairs stand up, tail sweeps down
-      stroke(px, py, outw + k * rise + (R() - 0.5) * 0.3, PX * (0.18 + R() * 0.22), 1.1 + R() * 1.1, [50 + R() * 26, 35 + R() * 16, 26 + R() * 10], 0.3 + R() * 0.4, 190);
+      stroke(px, py, outw + k * rise + (R() - 0.5) * 0.3, PX * (0.18 + R() * 0.22), 1.1 + R() * 1.1, [42 + R() * 24, 29 + R() * 14, 21 + R() * 10], 0.35 + R() * 0.4, 190);
     }
   }
   // ---- eyes: pocket, lash lines, crease ----
   for (const s of [1, -1]) {
     const up = [], lo = [], cr = [];
-    for (let i = 0; i <= 28; i++) { const hx = EYE.x - EYE.a + 2 * EYE.a * (0.004 + 0.992 * i / 28), l = eyeLids(hx); up.push(fp(s * hx, l[1])); lo.push(fp(s * hx, l[0])); if (i > 2 && i < 28) cr.push(fp(s * hx, l[1] + 0.2 + 0.14 * Math.sin(i / 28 * Math.PI))); }
+    for (let i = 0; i <= 28; i++) { const hx = EYE.x - EYE.a + 2 * EYE.a * (0.004 + 0.992 * i / 28), l = eyeLids(hx); up.push(fp(s * hx, l[1])); lo.push(fp(s * hx, l[0])); if (i > 2 && i < 28) cr.push(fp(s * hx, l[1] + 0.13 + 0.1 * Math.sin(i / 28 * Math.PI) + 0.1 * (i / 28))); }
     path(x, up.concat(lo.slice().reverse()), true); x.fillStyle = rgb(58, 26, 24); x.fill();
     { const [px, py] = fp(s * (EYE.x - EYE.a + 0.2), 0.0); blob(x, px, py, 0.3 * PX, 0.22 * PX, [190, 110, 105], 0.9); }
     x.save(); x.filter = `blur(${S / 420}px)`; path(x, cr); x.strokeStyle = rgb(110, 68, 56, 0.75); x.lineWidth = 0.1 * PX; x.stroke();
@@ -110,10 +111,10 @@ export function paintFace(S = 2048) {
     for (let i = 0; i < 3; i++) { const [px, py] = fp(s * 4.75, -0.1 - i * 0.22), [qx, qy] = fp(s * 5.5, -0.2 - i * 0.42); for (const ct of [x, b]) { ct.strokeStyle = ct === x ? rgb(150, 100, 84, 0.22) : 'rgba(60,60,60,0.45)'; ct.lineWidth = 2; ct.beginPath(); ct.moveTo(px, py); ct.lineTo(qx, qy); ct.stroke(); } }
   }
   // ---- nose shading ----
-  fblob(0.78, -4.98, 0.2, 0.11, [70, 34, 28], 0.75);                 // nostrils
-  fblob(1.98, -4.1, 0.22, 0.5, [150, 92, 76], 0.4);                 // alar crease
+  fblob(0.82, -5.1, 0.22, 0.12, [70, 34, 28], 0.8);                 // nostrils
+  fblob(2.05, -4.25, 0.22, 0.5, [150, 92, 76], 0.4);                 // alar crease
   x.save(); x.filter = `blur(${S / 400}px)`;
-  for (const s of [1, -1]) { path(x, [fp(s * 2.05, -4.5), fp(s * 2.6, -5.7), fp(s * 3.25, -7.4)]); x.strokeStyle = rgb(140, 88, 72, 0.3); x.lineWidth = 0.14 * PX; x.stroke(); }
+  for (const s of [1, -1]) { path(x, [fp(s * 2.1, -4.6), fp(s * 2.65, -5.9), fp(s * 3.3, -7.8)]); x.strokeStyle = rgb(140, 88, 72, 0.3); x.lineWidth = 0.14 * PX; x.stroke(); }
   x.restore();
   fblob(0, -3.2, 0.3, 1.5, [230, 190, 168], 0.3);                  // bridge highlight
   // ---- lips ----
@@ -128,13 +129,22 @@ export function paintFace(S = 2048) {
     fblob(2.68, mouthY(2.68), 0.2, 0.16, [70, 36, 32], 0.6);
     for (let i = 0; i < 70; i++) { const hx = (R() - 0.5) * 4.2, ax = Math.abs(hx), y0 = lerp(lipBot(ax), lipTop(ax), R()); const [px, py] = fp(hx, y0); for (const ct of [x, b]) { ct.strokeStyle = ct === x ? rgb(130, 70, 70, 0.22) : 'rgba(70,70,70,0.4)'; ct.lineWidth = 1.2; ct.beginPath(); ct.moveTo(px, py); ct.lineTo(px + (R() - 0.5) * 2, py + PX * 0.14); ct.stroke(); } }
   }
-  // ---- ear patch (shared by both ears) ----
-  { const ex = 0.09 * S, ey = (1 - 0.9325) * S, sx = 0.14 * S / 4.6, sy = 0.115 * S / 7;
-    x.fillStyle = rgb(204, 146, 124); x.fillRect(0, 0, 0.2 * S, 0.135 * S);
-    blob(x, ex + 0.25 * sx, ey + 0.2 * sy, 1.1 * sx, 1.5 * sy, [120, 62, 52], 0.85);      // concha shadow
-    blob(x, ex + 0.1 * sx, ey - 1.5 * sy, 1.2 * sx, 0.8 * sy, [150, 86, 72], 0.5);
-    blob(x, ex - 0.2 * sx, ey + 2.7 * sy, 1.0 * sx, 0.8 * sy, [222, 150, 136], 0.6);     // lobe
-    overlay(x, n2, 'soft-light', 0.25, 0.5, 0, 0, 0.2 * S, 0.135 * S); }
+  // ---- ear patch (shared by both ears; f = forward cm, u = up cm from the ear centre) ----
+  { const ex = 0.09 * S, ey = (1 - 0.9325) * S, sx = 0.14 * S / 4.6, sy = 0.115 * S / 7, EP = (f, u) => [ex + f * sx, ey - u * sy];
+    x.save(); x.beginPath(); x.rect(0, 0, 0.2 * S, 0.135 * S); x.clip();
+    x.fillStyle = rgb(214, 160, 140); x.fillRect(0, 0, 0.2 * S, 0.135 * S);
+    const rim = (rho, a0, a1) => { const pts = []; for (let aD = a0; aD <= a1; aD += 6) { const a = aD * DEG, ca = Math.cos(a), sa = Math.sin(a), Hh = ca >= 0 ? 3.05 : 3.25, Wd = (sa >= 0 ? 1.85 : 1.38) * (1 + 0.2 * ca); pts.push(EP(lerp(0.3, -sa * Wd, rho), lerp(-0.15, ca * Hh, rho))); } return pts; };
+    x.filter = `blur(${S / 700}px)`; x.lineCap = 'round';
+    path(x, rim(0.72, -62, 196)); x.strokeStyle = rgb(128, 70, 58, 0.75); x.lineWidth = 0.32 * sx; x.stroke();            // scapha groove under the helix
+    path(x, rim(0.93, -66, 200)); x.strokeStyle = rgb(236, 186, 166, 0.7); x.lineWidth = 0.3 * sx; x.stroke();             // helix rim catch-light
+    path(x, rim(0.52, 20, 170)); x.strokeStyle = rgb(232, 178, 158, 0.75); x.lineWidth = 0.42 * sx; x.stroke();            // antihelix ridge
+    path(x, rim(0.36, 30, 150)); x.strokeStyle = rgb(120, 62, 52, 0.6); x.lineWidth = 0.3 * sx; x.stroke();
+    x.filter = 'none';
+    { const [px, py] = EP(0.35, -0.25); blob(x, px, py, 0.95 * sx, 1.25 * sy, [92, 44, 38], 0.95); }                       // concha
+    { const [px, py] = EP(0.1, 1.55); blob(x, px, py, 0.9 * sx, 0.6 * sy, [140, 78, 66], 0.55); }                          // triangular fossa
+    { const [px, py] = EP(1.15, -0.2); blob(x, px, py, 0.4 * sx, 0.6 * sy, [236, 184, 164], 0.7); }                        // tragus
+    { const [px, py] = EP(-0.2, -2.7); blob(x, px, py, 1.0 * sx, 0.8 * sy, [228, 160, 146], 0.6); }                        // lobe
+    x.restore(); overlay(x, n2, 'soft-light', 0.2, 0.5, 0, 0, 0.2 * S, 0.135 * S); }
   return { map: tex(c, true, 8), bump: tex(cb, false, 4) };
 }
 
@@ -181,14 +191,14 @@ export function paintHair() {
 
 export function paintBeardShell() {
   const S = 128, c = makeCanvas(S), x = c.getContext('2d'), a = makeCanvas(S), ax = a.getContext('2d'), R = rng(77);
-  x.fillStyle = rgb(44, 32, 25); x.fillRect(0, 0, S, S); ax.fillStyle = '#000'; ax.fillRect(0, 0, S, S);
-  for (let i = 0; i < 230; i++) {
-    const px = R() * S, py = R() * S, r = 1.5 + R() * 0.9, rr = R();
-    const col = rr < 0.02 ? [128, 122, 114] : rr < 0.6 ? [34 + R() * 12, 25 + R() * 8, 20 + R() * 6] : [58 + R() * 20, 42 + R() * 12, 32 + R() * 10];
+  x.fillStyle = rgb(92, 64, 46); x.fillRect(0, 0, S, S); ax.fillStyle = '#000'; ax.fillRect(0, 0, S, S);
+  for (let i = 0; i < 200; i++) {
+    const px = R() * S, py = R() * S, r = 1.25 + R() * 0.7, rr = R();
+    const col = rr < 0.07 ? [186, 180, 170] : rr < 0.45 ? [62 + R() * 16, 44 + R() * 10, 32 + R() * 8] : [96 + R() * 28, 68 + R() * 18, 48 + R() * 12];
     for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
       const g = ax.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       ax.fillStyle = g; ax.fillRect(px + ox - r, py + oy - r, r * 2, r * 2);
-      x.fillStyle = rgb(...col); x.beginPath(); x.arc(px + ox, py + oy, r * 1.1, 0, 7); x.fill();
+      x.fillStyle = rgb(...col); x.beginPath(); x.arc(px + ox, py + oy, r * 1.3, 0, 7); x.fill();
     }
   }
   const m = tex(c, true, 2), al = tex(a, false, 2);

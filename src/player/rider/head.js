@@ -64,7 +64,7 @@ export function buildSkin(bones) {
 // ---------------- ears ----------------
 function addEar(pos, uv, idx, side) {
   const NA = 30, NRr = 7, base = pos.length / 3, tl = 11 * DEG;
-  const C = [7.3, -0.95, -0.85], F = [0, Math.sin(tl), Math.cos(tl)], Uv = [0, Math.cos(tl), -Math.sin(tl)];
+  const C = [7.08, -0.95, -0.85], F = [0, Math.sin(tl), Math.cos(tl)], Uv = [0, Math.cos(tl), -Math.sin(tl)];
   const bump = (r, c, w) => Math.exp(-(((r - c) / w) ** 2));
   const put = (f, u, o) => { pos.push(side * (C[0] + o), C[1] + F[1] * f + Uv[1] * u, C[2] + F[2] * f + Uv[2] * u); uv.push(0.09 + f / 4.6 * 0.14, 0.9325 + u / 7 * 0.115); };
   const f0 = 0.3, u0 = -0.15;
@@ -187,11 +187,11 @@ export function buildBeard(head, origin, layers = 3) {
   for (let i = 0; i < idx.length; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a >= nHead || b >= nHead || c >= nHead) continue; if (Math.max(dens[a], dens[b], dens[c]) < 0.12) continue; for (const v of [a, b, c]) if (map[v] < 0) { map[v] = vs.length; vs.push(v); } tris.push(map[a], map[b], map[c]); }
   const n = vs.length, P = [], N = [], T = [], Cc = [], I = [];
   for (let l = 1; l <= layers; l++) {
-    const off = l * 0.075, al = 1 - (l - 1) / layers * 0.62;
+    const off = l * 0.06, al = 1 - (l - 1) / layers * 0.6;
     for (const v of vs) {
       const p = [pos[v * 3] + nor[v * 3] * off, pos[v * 3 + 1] + nor[v * 3 + 1] * off - l * 0.04, pos[v * 3 + 2] + nor[v * 3 + 2] * off + l * 0.006];
       P.push(...toWorld(p, origin)); N.push(-nor[v * 3], nor[v * 3 + 1], -nor[v * 3 + 2]); T.push(uv[v * 2] * 33.3, uv[v * 2 + 1] * 34.4);
-      const sh = 0.55 + 0.45 * l / layers; Cc.push(sh, sh, sh, clamp(dens[v] * 1.25) * al);
+      const sh = 0.75 + 0.25 * l / layers; Cc.push(sh, sh, sh, clamp(dens[v] * 0.95) * al);
     }
     const o = (l - 1) * n; for (let i = 0; i < tris.length; i++) I.push(tris[i] + o);
   }
@@ -200,9 +200,25 @@ export function buildBeard(head, origin, layers = 3) {
   return g;
 }
 
+// upper eyelids for blinking: two spherical caps hidden under the brow skin, rotated down about the eye line
+export function buildLids(origin) {
+  const pos = [], nor = [], col = [], idx = [], NL = 12, NP = 6, r = 1.262, lin = (c) => Math.pow(c / 255, 2.2);
+  for (const s of [1, -1]) { const base = pos.length / 3;
+    for (let j = 0; j <= NP; j++) for (let i = 0; i <= NL; i++) {
+      const lam = (i / NL * 2 - 1) * 72 * DEG, phi = (24 + j / NP * 70) * DEG;
+      const d = [Math.sin(lam), Math.cos(lam) * Math.sin(phi), Math.cos(lam) * Math.cos(phi)];
+      pos.push(-(s * EYE.x + d[0] * r) * 0.01, d[1] * r * 0.01, -d[2] * r * 0.01); nor.push(-d[0], d[1], -d[2]);
+      const k = j === 0 ? 0.3 : j === 1 ? 0.82 : 1; col.push(lin(196) * k, lin(148) * k, lin(126) * k);
+    }
+    for (let j = 0; j < NP; j++) for (let i = 0; i < NL; i++) { const a = base + j * (NL + 1) + i, b = a + 1, c = a + NL + 1, d = c + 1; if (s > 0) idx.push(a, b, c, b, d, c); else idx.push(a, b, c, b, d, c); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  return { geo: g, pivot: toWorld([0, EYE.y, EYE.z], origin) };
+}
+
 export function buildEarring(origin) {
   const g = new THREE.TorusGeometry(0.0052, 0.00075, 6, 18);
   g.rotateY(Math.PI / 2 - 0.25);
-  const w = toWorld([7.72, -4.25, -0.5], origin); g.translate(w[0], w[1], w[2]);
+  const w = toWorld([7.28, -4.45, -0.45], origin); g.translate(w[0], w[1], w[2]);
   return g;
 }
