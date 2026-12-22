@@ -22,7 +22,7 @@ function torso(g, o) {
   const ys = o.ys || [o.yb, ...range(Math.max(o.yb + 0.03, 0.9), 1.36, o.rows || 8).filter((y) => y > o.yb + 0.02), 1.4, 1.425, 1.447, 1.468, 1.49, o.yt || 1.508];
   const rings = ys.map((y) => {
     const b = body(Math.max(y, 0.8)), e = typeof o.ease === 'function' ? o.ease(y) : o.ease, gap = o.gap ? o.gap(y) : 0;
-    return { c: [0, y, b.cz + (o.dz || 0)], rx: b.hw + e * (o.loose ? lerp(1, 0.4, sstep(1.0, 1.25, y)) : 0.4) + (o.loose ? 0.016 * sstep(1.06, 0.96, y) : 0) + (o.shoulder || 0) * sstep(1.29, 1.38, y) * sstep(1.49, 1.4, y), rz: b.hd + e, n: lerp(2.45, 2.05, sstep(1.3, 1.46, y)), v: (y - TOP.TY0) / (TOP.TY1 - TOP.TY0), w: torsoW(y), gap, fl: o.fl ? (t) => o.fl(y, t) : 0 };
+    return { c: [0, y, b.cz + (o.dz || 0)], rx: b.hw + e * (o.loose ? lerp(1, 0.4, sstep(1.0, 1.25, y)) : 0.4) + (o.loose ? 0.016 * sstep(1.06, 0.96, y) : 0) + (o.shoulder || 0) * sstep(1.385, 1.425, y) * sstep(1.478, 1.44, y), rz: b.hd + e, n: lerp(2.45, 2.0, sstep(1.3, 1.42, y)), v: (y - TOP.TY0) / (TOP.TY1 - TOP.TY0), w: torsoW(y), gap, fl: o.fl ? (t) => o.fl(y, t) : 0 };
   });
   if (!o.noNeck) { const b = body(1.52); rings.push({ ...rings[rings.length - 1], c: [0, (o.yt || 1.508) + 0.003, b.cz], rx: 0.089, rz: 0.078, n: 2 }); }
   if (o.hemIn) { const r0 = rings[0]; rings.unshift({ ...r0, c: [0, r0.c[1] + 0.015, r0.c[2]], rx: r0.rx - 0.012, rz: r0.rz - 0.012 }, { ...r0, c: [0, r0.c[1] - 0.001, r0.c[2]] }); }
@@ -33,9 +33,9 @@ function torso(g, o) {
 // ---------- sleeves ----------
 function sleeves(g, o) {
   const v0 = g.count, i0 = g.idx.length, yEnd = o.yEnd ?? 0.9, sv = (y) => 0.1 + 0.9 * (y - TOP.SY0) / (TOP.SY1 - TOP.SY0);
-  const ys = [1.436, 1.418, 1.39, 1.33, 1.26, 1.205, 1.155, 1.11, 1.05, 0.98, 0.93, 0.9].filter((y) => y > yEnd + 0.012); ys.push(yEnd);
-  const aw = (y) => y >= 1.45 ? [W('chest', 0.62), W('armR', 0.38)] : y >= 1.42 ? [W('chest', 0.3), W('armR', 0.7)] : y > 1.39 ? [W('chest', 0.08), W('armR', 0.92)] : (() => { const t = sstep(1.205, 1.105, y); return [W('armR', 1 - t), W('foreR', t)]; })();
-  const rings = ys.map((y) => { const e = typeof o.ease === 'function' ? o.ease(y) : o.ease, r = (armR(Math.min(y, 1.43)) + e) * (y > 1.43 ? 0.56 : y > 1.41 ? 0.78 : y > 1.38 ? 0.95 : 1); return { c: [AX - 0.008 * sstep(1.4, 1.436, y) + (o.drop || 0) * sstep(1.3, 1.46, y), y, 0.015], rx: r, rz: r * 1.04, v: sv(y), w: aw(y), fl: (o.flut || 0) * sstep(1.45, 1.25, y) }; });
+  const ys = [1.452, 1.443, 1.428, 1.408, 1.38, 1.33, 1.26, 1.205, 1.155, 1.11, 1.05, 0.98, 0.93, 0.9].filter((y) => y > yEnd + 0.012); ys.push(yEnd);
+  const aw = (y) => y >= 1.45 ? [W('chest', 0.62), W('armR', 0.38)] : y >= 1.42 ? [W('chest', 0.4), W('armR', 0.6)] : y > 1.39 ? [W('chest', 0.15), W('armR', 0.85)] : (() => { const t = sstep(1.205, 1.105, y); return [W('armR', 1 - t), W('foreR', t)]; })();
+  const rings = ys.map((y) => { const e = typeof o.ease === 'function' ? o.ease(y) : o.ease, r = (armR(Math.min(y, 1.43)) + e) * (y > 1.45 ? 0.2 : y > 1.44 ? 0.46 : y > 1.42 ? 0.7 : y > 1.4 ? 0.88 : y > 1.37 ? 0.97 : 1); return { c: [AX - 0.02 * sstep(1.38, 1.452, y) + (o.drop || 0) * sstep(1.3, 1.46, y), y, 0.015], rx: r, rz: r * 1.04, v: sv(y), w: aw(y), fl: (o.flut || 0) * sstep(1.45, 1.25, y) }; });
   const last = rings[rings.length - 1], w = last.w, r = last.rx;
   if (o.cuff === 'roll') { const h = 0.045, t = 0.009; rings.pop(); rings.push({ ...last, c: [last.c[0], yEnd + h, 0.015] }, { c: [last.c[0], yEnd + h + 0.004, 0.015], rx: r + t, rz: r + t, v: 0.07, w }, { c: [last.c[0], yEnd + h * 0.5, 0.015], rx: r + t + 0.002, rz: r + t + 0.002, v: 0.035, w }, { c: [last.c[0], yEnd, 0.015], rx: r + t, rz: r + t, v: 0.0, w }, { c: [last.c[0], yEnd + 0.006, 0.015], rx: r - 0.004, rz: r - 0.004, v: 0.0, w }); }
   else if (o.cuff === 'rib') { const rc = armR(yEnd) + 0.008; rings.pop(); rings.push({ ...last, c: [last.c[0], yEnd + 0.06, 0.015] }, { c: [last.c[0], yEnd + 0.052, 0.015], rx: rc + 0.003, rz: rc + 0.003, v: 0.07, w }, { c: [last.c[0], yEnd, 0.015], rx: rc, rz: rc, v: 0.0, w }, { c: [last.c[0], yEnd + 0.004, 0.015], rx: rc - 0.006, rz: rc - 0.006, v: 0.0, w }); }
@@ -87,7 +87,7 @@ export function buildTop(s) {
   const open = t.open || 0, hem = t.hem ?? 1.02;
   const gap = open ? (y) => open * lerp(0.25, 1, sstep(hem, hem + 0.12, y)) * lerp(1, t.openTop ?? 1.6, sstep(1.25, 1.5, y)) : null;
   const ease = (y) => (t.ease ?? 0.02) * (t.tucked ? lerp(0.3, 1.25, sstep(1.02, 1.1, y)) * lerp(1, 0.75, sstep(1.2, 1.4, y)) : 1) * lerp(1, 0.55, sstep(1.4, 1.5, y)) + (t.hemTight ? -t.hemTight * sstep(hem + 0.09, hem, y) : 0);
-  torso(g, { ease, yb: hem, gap, hemIn: !t.tucked, loose: !t.tucked, dz: 0, shoulder: t.sleeves === 'none' ? 0.02 : AX + 0.058 + (t.sleeveEase ?? 0.016) * 1.08 - 0.176 - 0.028, fl: t.flut ? (y, u) => t.flut * sstep(1.32, hem, y) * (0.4 + 0.6 * Math.abs(Math.cos(Math.PI * u))) : null });
+  torso(g, { ease, yb: hem, gap, hemIn: !t.tucked, loose: !t.tucked, dz: 0, shoulder: t.sleeves === 'none' ? 0.012 : 0.014 + (t.sleeveEase ?? 0.016) * 0.5, fl: t.flut ? (y, u) => t.flut * sstep(1.32, hem, y) * (0.4 + 0.6 * Math.abs(Math.cos(Math.PI * u))) : null });
   if (t.sleeves !== 'none') sleeves(g, { ease: (y) => (t.sleeveEase ?? 0.016) * lerp(1, 1.08, sstep(1.25, 1.42, y)), yEnd: t.sleeves === 'rolled' ? 1.055 : 0.905, cuff: t.sleeves === 'rolled' ? 'roll' : (t.cuff || 'plain'), drop: t.drop || 0, flut: (t.flut || 0) * 0.5 });
   else if (inn) sleeves(g, { ease: 0.012, yEnd: 0.905, cuff: 'rib', region: TOP.SLEEVE });
   // collar

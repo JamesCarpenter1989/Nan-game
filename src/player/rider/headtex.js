@@ -49,7 +49,8 @@ export function paintFace(S = 2048) {
   const nz = rng(21), jit = new Float32Array(M * M); for (let i = 0; i < M * M; i++) jit[i] = nz();
   for (let j = 0; j < M; j++) { const y = invV(1 - (j + 0.5) / M); for (let i = 0; i < M; i++) {
     const a = thCol[i], hl = hairline(a), o = (j * M + i) * 4;
-    const hm = y > 11.3 ? 1 : sstep(hl - 0.25, hl + 0.55, y + (jit[o / 4] - 0.5) * 0.25);
+    const fr = a < 80 ? 1 : 0, wob = fr * (0.2 * Math.sin(a * 0.37 + 1.3) + 0.1 * Math.sin(a * 1.1));
+    const hm = y > 11.3 ? 1 : sstep(hl - 0.3 - 0.3 * fr + wob, hl + 0.6 + 0.7 * fr + wob, y + (jit[o / 4] - 0.5) * (0.25 + 0.7 * fr));
     const bd = beardDensity(a, y) * 0.3;
     if (hm > bd) { const sb = a < 85 ? sstep(-3, 1.5, y) : 1; d[o] = lerp(120, HAIR[0], sb); d[o + 1] = lerp(86, HAIR[1], sb); d[o + 2] = lerp(64, HAIR[2], sb); d[o + 3] = hm * lerp(0.55, 1, sb) * 255; }
     else { d[o] = 150; d[o + 1] = 112; d[o + 2] = 92; d[o + 3] = bd * 255; }
@@ -63,13 +64,14 @@ export function paintFace(S = 2048) {
     if (bump) { b.strokeStyle = rgb(bump, bump, bump, 0.8); b.lineWidth = lw * 1.2; b.beginPath(); b.moveTo(px, py); b.lineTo(ex, ey); b.stroke(); }
   };
   const LW = Math.max(0.62, S / 2048); x.lineCap = 'round'; b.lineCap = 'round';
-  // hairline roots
-  for (let i = 0; i < 9000; i++) {
-    const a = (R() * 2 - 1) * 180, aa = Math.abs(a), y = hairline(aa) + (R() - 0.35) * 1.1; const [px, py] = tp(a, y);
+  // hairline roots: fine short hairs feathering into the skin, denser and longer towards the hair
+  for (let i = 0; i < 20000; i++) {
+    const a = (R() * 2 - 1) * 180, aa = Math.abs(a), fr = aa < 80, k = R(), dy = fr ? -0.75 + 1.9 * Math.pow(k, 0.65) : (k - 0.35) * 1.1;
+    const y = hairline(aa) + dy + (fr ? 0.2 * Math.sin(aa * 0.37 + 1.3) + 0.1 * Math.sin(aa * 1.1) : 0); const [px, py] = tp(a, y);
     const up = aa < 60 ? -Math.PI / 2 + Math.sign(a) * 0.3 * R() : aa < 110 ? (a > 0 ? -0.5 : Math.PI + 0.5) : Math.PI / 2;
-    stroke(px, py, up + (R() - 0.5) * 0.5, PX * (0.12 + R() * 0.22), 1 + R() * 1.2, [HAIR[0] + R() * 20, HAIR[1] + R() * 14, HAIR[2] + R() * 10], 0.25 + R() * 0.5, 0);
+    const below = fr ? sstep(0.5, -0.7, dy) : 0;
+    stroke(px, py, up + (R() - 0.5) * 0.5, PX * (0.12 + R() * 0.26) * (1 - 0.3 * below), (1 + R() * 1.2) * (1 - 0.5 * below), [HAIR[0] + 8 + R() * 26, HAIR[1] + 5 + R() * 18, HAIR[2] + 3 + R() * 12], (0.25 + R() * 0.5) * (1 - 0.6 * below), 0);
   }
-  // ---- beard strokes ----
   // short warm mid-brown stubble, drawn thin so the skin shows through; ash flecks on the chin
   const bcol = (grey) => { const r = R(); if (r < grey) { const g = 168 + R() * 50; return [g, g - 6, g - 14]; } if (r < 0.36) return [54 + R() * 18, 38 + R() * 12, 28 + R() * 8]; if (r < 0.84) return [88 + R() * 24, 62 + R() * 16, 44 + R() * 12]; return [124 + R() * 24, 92 + R() * 18, 66 + R() * 14]; };
   for (let i = 0; i < 100000; i++) {
@@ -79,7 +81,7 @@ export function paintFace(S = 2048) {
     const mous = y > -7.45 && aa < 19;
     const ang = Math.PI / 2 + (mous ? -sgn * 0.75 * sstep(0, 8, aa) : sgn * 0.55 * sstep(8, 60, aa)) + (R() - 0.5) * 0.7;
     const grey = aa < 26 && y < -9.3 ? 0.3 : y < -9.5 ? 0.1 : mous ? 0.08 : 0.04;
-    stroke(px, py, ang, PX * (0.13 + R() * 0.17), 0.9 + R() * 0.8, mous ? bcol(grey).map((v) => v + 16) : bcol(grey), 0.4 + R() * 0.4, 170 + R() * 80);
+    stroke(px, py, ang, PX * (0.13 + R() * 0.17), 0.9 + R() * 0.8, mous ? bcol(grey).map((v) => v + 7) : bcol(grey), (mous ? 0.5 : 0.4) + R() * 0.4, 170 + R() * 80);
   }
   // ---- eyebrows ----
   const browY = (hx) => hx < 3.9 ? lerp(1.24, 1.5, sstep(1.2, 3.9, hx)) : lerp(1.5, 1.08, sstep(3.9, 5.5, hx) ** 1.3);

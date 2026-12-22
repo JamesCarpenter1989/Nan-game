@@ -119,7 +119,7 @@ const HL = [[0, 5.7], [20, 5.8], [38, 6.1], [48, 5.2], [56, 3.2], [62, 0.6], [69
 export const hairline = (aDeg) => table(HL, aDeg);
 
 // ---- beard density over (|theta| deg, y) ----
-const BTOP = [[0, -5.3], [12, -5.35], [17, -5.75], [22, -5.85], [35, -5.6], [50, -5.0], [62, -4.2], [72, -3.0], [82, -1.4]];
+const BTOP = [[0, -5.2], [12, -5.25], [17, -5.7], [22, -5.85], [35, -5.6], [50, -5.0], [62, -4.2], [72, -3.0], [82, -1.4]];
 export function beardDensity(a, y) {
   if (a > 100 || y > -1 || y < -16) return 0;
   const top = table(BTOP, a), bot = jawBottom(a) - 1.5;
@@ -134,9 +134,9 @@ export function beardDensity(a, y) {
     d *= 1 - sstep(lo - 0.1, lo + 0.08, y) * sstep(up + 0.1, up - 0.08, y) * sstep(2.75, 2.5, x);
   }
   d *= 1 - 0.45 * Math.exp(-(((x - 2.1) / 0.55) ** 2 + ((y + 8.8) / 0.6) ** 2));    // thinner below the mouth corners
-  d *= 1 - 0.3 * Math.exp(-((x / 0.3) ** 2 + ((y + 6.0) / 0.5) ** 2));              // philtrum
-  if (y > mouthY(x) && x < 3.2) d *= 0.95;                                            // moustache is sparser
-  d *= lerp(0.62, 1, sstep(-6, -9.5, y));                                             // cheeks lighter than chin and jaw
+  d *= 1 - 0.16 * Math.exp(-((x / 0.28) ** 2 + ((y + 6.0) / 0.45) ** 2));              // philtrum
+  const mo = sstep(3.6, 2.8, x) * sstep(mouthY(x) - 0.25, mouthY(x) + 0.1, y);           // moustache zone: as full as the jaw
+  d *= lerp(lerp(0.62, 1, sstep(-6, -9.5, y)), 0.98, mo);                                             // cheeks lighter than chin and jaw
   d *= lerp(1, 0.55, sstep(62, 80, a) * sstep(-4.5, -2.5, y));                       // faded sideburn join
   return d;
 }

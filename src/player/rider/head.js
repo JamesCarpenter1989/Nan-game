@@ -129,13 +129,15 @@ export function buildHair(origin, seed = 7) {
   const seeds = [];
   const fib = (M, rot, layer) => { for (let i = 0; i < M; i++) { const y = 1 - 2 * (i + 0.5) / M, r = Math.sqrt(1 - y * y), a = i * 2.39996 + rot; const p = skullPoint(norm([r * Math.cos(a) + (R() - 0.5) * 0.08, y + (R() - 0.5) * 0.08, r * Math.sin(a)])); const ad = Math.abs(Math.atan2(p[0], p[2])) / DEG; if (p[1] > hairline(ad) + 0.4) seeds.push({ p, layer }); } };
   fib(560, 0.3, 0); fib(430, 1.7, 1);
-  for (let i = 0; i < 160; i++) { const ad = (i + 0.5) / 160 * 156 - 78 + (R() - 0.5) * 1.5, th = ad * DEG, y = hairline(Math.abs(ad)) + 0.12 + R() * 0.25; const r = baseR(th, y); seeds.push({ p: skullPoint(rad([r * Math.sin(th), y, r * Math.cos(th)])), layer: 2 }); }
+  for (let i = 0; i < 160; i++) { const ad = (i + 0.5) / 160 * 156 - 78 + (R() - 0.5) * 1.5, th = ad * DEG, y = hairline(Math.abs(ad)) + 0.3 + R() * 0.55 + 0.2 * Math.sin(ad * 0.37 + 1.3); const r = baseR(th, y); seeds.push({ p: skullPoint(rad([r * Math.sin(th), y, r * Math.cos(th)])), layer: 2 }); }
+  // feathered front edge: fine, sparse strands starting at slightly irregular heights around the hairline
+  for (let i = 0; i < 230; i++) { const ad = (i + 0.5) / 230 * 150 - 75 + (R() - 0.5) * 2, th = ad * DEG, y = hairline(Math.abs(ad)) - 0.22 + R() * 0.6 + 0.16 * Math.sin(ad * 0.37 + 1.3) + 0.1 * Math.sin(ad * 1.1); const r = baseR(th, y); seeds.push({ p: skullPoint(rad([r * Math.sin(th), y, r * Math.cos(th)])), layer: 3 }); }
   for (let i = 0; i < 26; i++) { const ad = 110 + (i + 0.5) / 26 * 140, a2 = ad > 180 ? ad - 360 : ad, th = a2 * DEG, y = hairline(Math.abs(a2)) + 0.8 + R() * 1.5; const r = baseR(th, y); seeds.push({ p: skullPoint(rad([r * Math.sin(th), y, r * Math.cos(th)])), layer: 2 }); }
   const STEP = 1.1;
   for (const sd of seeds) {
     let p = sd.p; const pts = [];
     const frontTop = p[1] > 4.5 && p[2] > -3;
-    const L = sd.layer === 2 ? (p[2] > 0 ? 9 + R() * 4 : 5 + R() * 2) : frontTop ? 8.5 + R() * 4.5 : 5.5 + R() * 4;
+    const L = sd.layer === 3 ? 3.5 + R() * 4 : sd.layer === 2 ? (p[2] > 0 ? 9 + R() * 4 : 5 + R() * 2) : frontTop ? 8.5 + R() * 4.5 : 5.5 + R() * 4;
     const wob = (R() - 0.5) * 0.14;
     let s = 0;
     for (let it = 0; it < 16; it++) {
@@ -151,9 +153,9 @@ export function buildHair(origin, seed = 7) {
     }
     if (pts.length < 3) continue;
     const sEnd = pts[pts.length - 1].s, base = pos.length / 3;
-    const variant = sd.layer === 0 ? (R() < 0.5 ? 0 : 1) : sd.layer === 1 ? Math.floor(R() * 3) : (R() < 0.65 ? Math.floor(R() * 2) : 2 + Math.floor(R() * 2));
-    const width = sd.layer === 0 ? 2.6 : sd.layer === 1 ? 1.9 : 1.5, lift = sd.layer === 0 ? 0 : sd.layer === 1 ? 0.07 + R() * 0.13 : 0.03 + R() * 0.1;
-    const tint = (sd.layer === 0 ? 0.62 : 0.86) + R() * 0.2;
+    const variant = sd.layer === 3 ? 2 + Math.floor(R() * 2) : sd.layer === 0 ? (R() < 0.5 ? 0 : 1) : sd.layer === 1 ? Math.floor(R() * 3) : (R() < 0.65 ? Math.floor(R() * 2) : 2 + Math.floor(R() * 2));
+    const width = sd.layer === 3 ? 1.0 + R() * 0.5 : sd.layer === 0 ? 2.6 : sd.layer === 1 ? 1.9 : 1.5, lift = sd.layer === 3 ? -0.05 : sd.layer === 0 ? 0 : sd.layer === 1 ? 0.07 + R() * 0.13 : 0.03 + R() * 0.1;
+    const tint = (sd.layer === 0 ? 0.62 : sd.layer === 3 ? 1.0 : 0.86) + R() * 0.2;
     const back = pts[pts.length - 1].p[2] < -6 && pts[pts.length - 1].p[1] < 0;
     for (let i = 0; i < pts.length; i++) {
       const { p: q, n, s: si } = pts[i];
