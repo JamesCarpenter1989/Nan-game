@@ -20,7 +20,7 @@ export function buildSkin(bones) {
   const half = distribute(NC / 2, 0, 180, (t) => 0.34 + 1.6 * g1(t, 0, 55) + 3.4 * g1(t, 19.5, 8) + 2.2 * g1(t, 0, 7) + 0.7 * g1(t, 86, 12));
   const ths = []; for (let i = NC / 2; i > 0; i--) ths.push(-half[i] * DEG); for (let i = 0; i <= NC / 2; i++) ths.push(half[i] * DEG);
   const ys = []; for (let j = 0; j < NCAP; j++) ys.push(3 + 8.2 * Math.sin((90 - 1.5 - j * 88.5 / NCAP) * DEG));
-  const low = distribute(NR, -3, 23.5, (t) => { const y = -t; return (y < -13 ? 0.42 : 1) + 4.6 * g1(y, 0.08, 0.7) + 1.2 * g1(y, 1.7, 0.8) + 2.3 * g1(y, -4.75, 0.75) + 3.0 * g1(y, -7, 0.9) + 1.5 * g1(y, -11.3, 1.1); });
+  const low = distribute(NR, -3, 23.5, (t) => { const y = -t; return (y < -13 ? 0.42 : 1) + 4.6 * g1(y, 0.08, 0.7) + 1.2 * g1(y, 1.7, 0.8) + 2.3 * g1(y, -4.75, 0.75) + 3.0 * g1(y, -7.3, 0.9) + 1.5 * g1(y, -12.5, 1.1); });
   for (const t of low) ys.push(-t);
   const W = NC + 1, H = ys.length, pos = [], uv = [], dens = [];
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -50,7 +50,7 @@ export function buildSkin(bones) {
   for (let i = 0; i < n; i++) {
     const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], w = toWorld(p); wp.set(w, i * 3);
     wn[i * 3] = -nor[i * 3]; wn[i * 3 + 1] = nor[i * 3 + 1]; wn[i * 3 + 2] = -nor[i * 3 + 2];
-    const wh = sstep(-14.5, -10, p[1] + 0.25 * p[2]), wc = (1 - wh) * sstep(-14.5, -20, p[1]);
+    const wh = sstep(-16, -11.5, p[1] + 0.25 * p[2]), wc = (1 - wh) * sstep(-15.5, -21, p[1]);
     si.set([bones.head, bones.neck, bones.chest, 0], i * 4); sw.set([wh, 1 - wh - wc, wc, 0], i * 4);
   }
   const geo = new THREE.BufferGeometry();
@@ -66,7 +66,7 @@ function addEar(pos, uv, idx, side) {
   const NA = 30, NRr = 7, base = pos.length / 3, tl = 11 * DEG;
   const C = [7.3, -0.95, -0.85], F = [0, Math.sin(tl), Math.cos(tl)], Uv = [0, Math.cos(tl), -Math.sin(tl)];
   const bump = (r, c, w) => Math.exp(-(((r - c) / w) ** 2));
-  const put = (f, u, o) => { pos.push(side * (C[0] + o), C[1] + F[1] * f + Uv[1] * u, C[2] + F[2] * f + Uv[2] * u); uv.push(0.09 + f / 4.6 * 0.14 * side, 0.9325 + u / 7 * 0.115); };
+  const put = (f, u, o) => { pos.push(side * (C[0] + o), C[1] + F[1] * f + Uv[1] * u, C[2] + F[2] * f + Uv[2] * u); uv.push(0.09 + f / 4.6 * 0.14, 0.9325 + u / 7 * 0.115); };
   const f0 = 0.3, u0 = -0.15;
   for (let k = 0; k < NA; k++) {
     const aD = k * 360 / NA, a = aD * DEG, ca = Math.cos(a), sa = Math.sin(a);
@@ -158,9 +158,9 @@ export function buildHair(origin, seed = 7) {
     for (let i = 0; i < pts.length; i++) {
       const { p: q, n, s: si } = pts[i];
       const ft = sstep(4, 9, q[1]) * sstep(-4, 5, q[2]), side = sstep(5.3, 7, Math.abs(q[0])) * sstep(7, 4.5, q[1]);
-      let Vv = (0.75 + 1.55 * ft) * lerp(1, 0.42, side); if (q[2] < -6) Vv = Math.max(Vv, lerp(0.45, 1.05, sstep(-5, 1, q[1])));
+      let Vv = (0.75 + 1.55 * ft) * lerp(1, 0.22, side); if (q[2] < -6) Vv = Math.max(Vv, lerp(0.45, 1.05, sstep(-5, 1, q[1])));
       const e = sstep(0, 2.3, si);
-      let h = 0.1 + (Vv + lift * lerp(1, 0.35, side)) * e;
+      let h = 0.1 + (Vv + lift * lerp(1, 0.12, side)) * lerp(e, 1, side * 0.8);
       if (back) { const rem = sEnd - si; if (rem < 2.4) h += 0.3 * (1 - rem / 2.4) ** 2; } else h -= (lift + 0.25) * sstep(0.7, 1, si / sEnd);
       const a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(pts.length - 1, i + 1)].p;
       const t = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), bi = norm(cross(n, t));

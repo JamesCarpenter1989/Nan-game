@@ -44,6 +44,24 @@ export function shade(g, fn) {
   g.setAttribute('color', col); return g;
 }
 
+// Box with chamfered vertical edges and a bevelled top; flat faces keep flat normals and the
+// chamfer strips interpolate between them, so corners read as rounded for very few triangles.
+// Base at y=0. ys = extra row heights for vertex shading. No bottom cap.
+export function softBox(w, h, d, r, s = 1, ys = []) {
+  r = Math.min(r, w * 0.45, d * 0.45); const rt = Math.min(r, h * 0.3), a = w / 2, b = d / 2;
+  const prof = [[a, -b + r, 1, 0], [a, b - r, 1, 0], [a - r, b, 0, 1], [-a + r, b, 0, 1], [-a, b - r, -1, 0], [-a, -b + r, -1, 0], [-a + r, -b, 0, -1], [a - r, -b, 0, -1]];
+  const rows = [0, ...ys.filter((y) => y > 0.01 && y < h - rt - 0.01), h - rt], pos = [], nor = [], uv = [], idx = [];
+  let per = 0; const cum = [0]; for (let i = 0; i < 8; i++) { const p = prof[i], q = prof[(i + 1) % 8]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); cum.push(per); }
+  const ring = (y, inset, up) => { const st = pos.length / 3; for (let i = 0; i <= 8; i++) { const p = prof[i % 8]; pos.push(p[0] - p[2] * inset, y, p[1] - p[3] * inset); if (up) nor.push(p[2] * 0.5, 0.86, p[3] * 0.5); else nor.push(p[2], 0, p[3]); uv.push(cum[i] / s, y / s); } return st; };
+  const starts = rows.map((y) => ring(y, 0, false)); starts.push(ring(h, rt, true));
+  for (let k = 0; k < starts.length - 1; k++) for (let i = 0; i < 8; i++) { const A = starts[k] + i, B = A + 1, D = starts[k + 1] + i, C = D + 1; idx.push(A, D, C, A, C, B); }
+  const c0 = pos.length / 3; pos.push(0, h, 0); nor.push(0, 1, 0); uv.push(0, 0);
+  const t0 = pos.length / 3; for (let i = 0; i < 8; i++) { const p = prof[i]; pos.push(p[0] - p[2] * rt, h, p[1] - p[3] * rt); nor.push(0, 1, 0); uv.push((p[0]) / s, (p[1]) / s); }
+  for (let i = 0; i < 8; i++) idx.push(c0, t0 + (i + 1) % 8, t0 + i);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  return g;
+}
+
 export function makeKit() {
   const buckets = new Map();
   let far = 0;
@@ -67,18 +85,16 @@ export function makeKit() {
     },
     // box with base at y
     box(mat, w, h, d, x, y, z, o = {}) {
+      if (o.r) { K.add(softBox(w, h, d, o.r, o.s || mat.userData.s || 1), mat, M4(x, y, z, o.ry, o.P, o.rx, o.rz), o.c); return; }
       const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0);
       metricUV(g, o.s || mat.userData.s || 1, o.sw);
       K.add(g, mat, M4(x, y, z, o.ry, o.P, o.rx, o.rz), o.c);
     },
     // box wall with darker grime band at its base and a faint one under the top
     wall(mat, w, h, d, x, y, z, o = {}) {
-      const g = new THREE.BoxGeometry(w, h, d, 1, 3, 1); const p = g.attributes.position;
-      const yb = Math.min(0.75, h * 0.3), yt = Math.max(h - 0.5, h * 0.8);
-      for (let i = 0; i < p.count; i++) { const yy = p.getY(i) + h / 2; const k = Math.round(yy / (h / 3)); p.setY(i, k === 0 ? 0 : k === 1 ? yb : k === 2 ? yt : h); }
-      g.computeVertexNormals(); metricUV(g, o.s || mat.userData.s || 1, o.sw);
-      const gr = o.g == null ? 0.38 : o.g;
-      shade(g, (px, py) => py < 0.01 ? 1 - gr : py > h - 0.01 ? 0.9 : 1);
+      const gr = o.g == null ? 0.38 : o.g, yb = Math.min(0.75, h * 0.3), r = o.r == null ? Math.min(0.08, Math.min(w, d) * 0.24) : o.r;
+      const g = softBox(w, h, d, Math.max(0.012, r), o.s || mat.userData.s || 1, [yb]);
+      shade(g, (px, py) => py < 0.01 ? 1 - gr : py > h - 0.2 ? 0.93 : 1);
       K.add(g, mat, M4(x, y, z, o.ry, o.P, o.rx, o.rz), o.c);
     },
     cyl(mat, rt, rb, h, x, y, z, o = {}) {

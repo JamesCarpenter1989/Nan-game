@@ -81,7 +81,19 @@ let soundOn = false;
 function startSound() { if (!soundOn && bike.sound) { soundOn = true; try { bike.sound.start(); } catch (e) { console.warn(e); } } }
 function readInput() {
   const k = (a) => a.some((x) => keys[x]);
-  let t = Math.max(0, -jy), b = Math.max(0, jy), s = jx;
+  // Point-where-to-go: the joystick points at a direction on screen; the bike steers
+  // towards it and pushing further goes faster. Letting go rolls gently to a stop.
+  let t = 0, b = 0, s = 0;
+  const mag = Math.min(1, Math.hypot(jx, jy));
+  if (mag > 0.15) {
+    const a = Math.atan2(jx, -jy);                       // 0 = screen up, + = right
+    const want = camHeading - a;                         // world heading the player points at
+    let d = want - bike.state.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
+    s = Math.max(-1, Math.min(1, -d * 1.8));
+    const fwd = Math.cos(d);
+    if (fwd < -0.4 && bike.state.speed > 5) { b = 0.7 * mag; t = 0; }   // pointing behind at speed: slow down to turn
+    else t = mag * Math.max(0.22, (fwd + 1) / 2);                       // turning slows you a little
+  } else if (joyId !== null || !Object.values(keys).some(Boolean)) b = 0.18;
   if (k(['w', 'arrowup'])) t = 1;
   if (k(['s', 'arrowdown'])) b = 1;
   if (k(['a', 'arrowleft'])) s = -1;
@@ -95,7 +107,7 @@ const CAMS = [{ d: 4.8, h: 1.9, look: 1.15 }, { d: 8.5, h: 3.4, look: 1.0 }, { d
 let camI = 0;
 $('camBtn').onclick = () => { camI = (camI + 1) % CAMS.length; };
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
-let camHeading = 0;
+let camHeading = bike.state.heading;
 
 // ---------- wardrobe / viewer mode ----------
 let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
@@ -175,4 +187,4 @@ renderer.setAnimationLoop(frame);
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
 
 // test hooks
-window.nan = { ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { joy: (x, y) => { jx = x; jy = y; joyId = 1; }, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
