@@ -20,7 +20,7 @@ export function buildSkin(bones) {
   const half = distribute(NC / 2, 0, 180, (t) => 0.34 + 1.6 * g1(t, 0, 55) + 3.4 * g1(t, 19.5, 8) + 2.2 * g1(t, 0, 7) + 0.7 * g1(t, 86, 12));
   const ths = []; for (let i = NC / 2; i > 0; i--) ths.push(-half[i] * DEG); for (let i = 0; i <= NC / 2; i++) ths.push(half[i] * DEG);
   const ys = []; for (let j = 0; j < NCAP; j++) ys.push(3 + 8.2 * Math.sin((90 - 1.5 - j * 88.5 / NCAP) * DEG));
-  const low = distribute(NR, -3, 23.5, (t) => { const y = -t; return (y < -13 ? 0.42 : 1) + 4.6 * g1(y, 0.08, 0.7) + 1.2 * g1(y, 1.7, 0.8) + 2.3 * g1(y, -4.75, 0.75) + 3.0 * g1(y, -7.3, 0.9) + 1.5 * g1(y, -12.5, 1.1); });
+  const low = distribute(NR, -3, 23.5, (t) => { const y = -t; return (y < -13 ? 0.42 : 1) + 4.6 * g1(y, 0.08, 0.7) + 1.2 * g1(y, 1.7, 0.8) + 2.3 * g1(y, -4.75, 0.75) + 3.0 * g1(y, -7.5, 0.9) + 1.5 * g1(y, -13, 1.1); });
   for (const t of low) ys.push(-t);
   const W = NC + 1, H = ys.length, pos = [], uv = [], dens = [];
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -64,7 +64,7 @@ export function buildSkin(bones) {
 // ---------------- ears ----------------
 function addEar(pos, uv, idx, side) {
   const NA = 30, NRr = 7, base = pos.length / 3, tl = 11 * DEG;
-  const C = [7.08, -0.95, -0.85], F = [0, Math.sin(tl), Math.cos(tl)], Uv = [0, Math.cos(tl), -Math.sin(tl)];
+  const C = [6.9, -0.95, -1.4], F = [0, Math.sin(tl), Math.cos(tl)], Uv = [0, Math.cos(tl), -Math.sin(tl)];
   const bump = (r, c, w) => Math.exp(-(((r - c) / w) ** 2));
   const put = (f, u, o) => { pos.push(side * (C[0] + o), C[1] + F[1] * f + Uv[1] * u, C[2] + F[2] * f + Uv[2] * u); uv.push(0.09 + f / 4.6 * 0.14, 0.9325 + u / 7 * 0.115); };
   const f0 = 0.3, u0 = -0.15;
@@ -183,22 +183,22 @@ export function buildHair(origin, seed = 7) {
 }
 
 // ---------------- beard: short fibre shells grown off the head mesh ----------------
-export function buildBeard(head, origin, layers = 3) {
+export function buildBeard(head, origin, layers = 2) {
   const { pos, nor, uv, idx, dens, nHead } = head, map = new Int32Array(nHead).fill(-1), vs = [];
   const tris = [];
   for (let i = 0; i < idx.length; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a >= nHead || b >= nHead || c >= nHead) continue; if (Math.max(dens[a], dens[b], dens[c]) < 0.12) continue; for (const v of [a, b, c]) if (map[v] < 0) { map[v] = vs.length; vs.push(v); } tris.push(map[a], map[b], map[c]); }
-  const n = vs.length, P = [], N = [], T = [], Cc = [], I = [];
+  const n = vs.length, P = [], N = [], T = [], T1 = [], Cc = [], I = [];
   for (let l = 1; l <= layers; l++) {
     const off = l * 0.06, al = 1 - (l - 1) / layers * 0.6;
     for (const v of vs) {
       const p = [pos[v * 3] + nor[v * 3] * off, pos[v * 3 + 1] + nor[v * 3 + 1] * off - l * 0.04, pos[v * 3 + 2] + nor[v * 3 + 2] * off + l * 0.006];
-      P.push(...toWorld(p, origin)); N.push(-nor[v * 3], nor[v * 3 + 1], -nor[v * 3 + 2]); T.push(uv[v * 2] * 33.3, uv[v * 2 + 1] * 34.4);
-      const sh = 0.75 + 0.25 * l / layers; Cc.push(sh, sh, sh, clamp(dens[v] * 0.95) * al);
+      P.push(...toWorld(p, origin)); N.push(-nor[v * 3], nor[v * 3 + 1], -nor[v * 3 + 2]); T.push(uv[v * 2], uv[v * 2 + 1]); T1.push(uv[v * 2] * 33.3, uv[v * 2 + 1] * 34.4);
+      const sh = 0.82 + 0.14 * l / layers; Cc.push(sh, sh, sh, clamp(dens[v] * 0.8) * al);
     }
     const o = (l - 1) * n; for (let i = 0; i < tris.length; i++) I.push(tris[i] + o);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setIndex(I);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(T1, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 4)); g.setIndex(I);
   return g;
 }
 
@@ -221,6 +221,6 @@ export function buildLids(origin) {
 export function buildEarring(origin) {
   const g = new THREE.TorusGeometry(0.0052, 0.00075, 6, 18);
   g.rotateY(Math.PI / 2 - 0.25);
-  const w = toWorld([7.28, -4.45, -0.45], origin); g.translate(w[0], w[1], w[2]);
+  const w = toWorld([7.1, -4.45, -1.0], origin); g.translate(w[0], w[1], w[2]);
   return g;
 }

@@ -3,7 +3,7 @@
 import { clamp, lerp, sstep, smax, table, spline } from './util.js';
 
 export const Y0 = -23.5, Y1 = 11.5, VS = 0.86;          // texture v range (main area uses v 0..VS)
-export const EYE = { x: 3.1, y: 0.0, z: 6.86, r: 1.2, a: 1.3 };
+export const EYE = { x: 3.2, y: 0.0, z: 6.86, r: 1.2, a: 1.4 };
 export const DEG = Math.PI / 180;
 
 const gU = (t) => t + 0.2 * Math.sin(Math.PI * t);
@@ -17,15 +17,15 @@ export function invU(u) { // -> theta
 export const invV = (v) => Y0 + v / VS * (Y1 - Y0);
 
 // horizontal sections: y, half width, front depth, back depth
-const SEC = [[-13.6, 3.4, 8.75, 5], [-12, 4.4, 9.25, 5], [-10.5, 5.0, 9.25, 5.2], [-9, 5.65, 9.4, 5.6], [-7, 6.3, 9.55, 6.6], [-4.5, 6.8, 9.6, 7.9], [-2, 7.1, 9.4, 9.1], [0, 7.25, 9.25, 9.8], [1.5, 7.45, 9.5, 10.1], [3, 7.55, 9.6, 10.2]];
+const SEC = [[-14.3, 3.3, 8.75, 5], [-12.6, 4.27, 9.25, 5], [-11.0, 4.85, 9.25, 5.2], [-9, 5.48, 9.4, 5.6], [-7, 6.11, 9.55, 6.6], [-4.5, 6.6, 9.6, 7.9], [-2, 6.89, 9.4, 9.1], [0, 7.03, 9.25, 9.8], [1.5, 7.23, 9.5, 10.1], [3, 7.32, 9.6, 10.2]];
 function section(y) {
-  if (y >= 3) { const k = Math.sqrt(Math.max(1e-4, 1 - ((y - 3) / 8.2) ** 2)); return [7.55 * k, 9.6 * k, 10.2 * k]; }
+  if (y >= 3) { const k = Math.sqrt(Math.max(1e-4, 1 - ((y - 3) / 8.2) ** 2)); return [7.32 * k, 9.6 * k, 10.2 * k]; }
   return [spline(SEC, y, 1), spline(SEC, y, 2), spline(SEC, y, 3)];
 }
-const JAWB = [[0, -12.0], [35, -11.6], [70, -9.7], [90, -8.3], [110, -7.0], [130, -6.6], [180, -6.6]];
+const JAWB = [[0, -12.6], [35, -12.2], [70, -10.8], [90, -9.6], [110, -8.0], [130, -7.0], [180, -6.6]];
 export const jawBottom = (aDeg) => table(JAWB, aDeg);
 function headR(th, y) {
-  const [w, f, b] = section(Math.max(y, -13.6)); const s = Math.abs(Math.sin(th)), c = Math.cos(th);
+  const [w, f, b] = section(Math.max(y, -14.3)); const s = Math.abs(Math.sin(th)), c = Math.cos(th);
   const d = c >= 0 ? f : b, n = c >= 0 ? 2.45 : 2.2;
   let r = 1 / Math.pow(Math.pow(s / w, n) + Math.pow(Math.abs(c) / d, n), 1 / n);
   const yb = jawBottom(Math.abs(th) / DEG);
@@ -46,11 +46,11 @@ export function basePoint(th, y) { const r = baseR(th, y); return [r * Math.sin(
 export function eyeLids(ax) {
   const t = (ax - EYE.x) / EYE.a; if (Math.abs(t) >= 1) return null;
   const tm = t + 0.12 * (1 - t * t);                       // upper-lid peak shifted towards the nose
-  const yu = EYE.y + 0.41 * Math.pow(1 - tm * tm, 0.72) + 0.07 * t;
-  const yl = EYE.y - 0.24 * Math.pow(1 - t * t, 0.9) + 0.07 * t;
+  const yu = EYE.y + 0.45 * Math.pow(1 - tm * tm, 0.72) + 0.07 * t;
+  const yl = EYE.y - 0.29 * Math.pow(1 - t * t, 0.9) + 0.07 * t;
   return [yl, yu];
 }
-export const mouthY = (x) => -7.35 + 0.055 * x * x;         // lip line, lifting at the corners (half smile)
+export const mouthY = (x) => -7.5 + 0.055 * x * x;         // lip line, lifting at the corners (half smile)
 export const lipTop = (x) => { const k = clamp(1 - (x / 2.55) ** 2); return mouthY(x) + 0.34 * Math.pow(k, 0.7) * (1 - 0.2 * Math.exp(-((x / 0.32) ** 2))); };
 export const lipBot = (x) => { const k = clamp(1 - (x / 2.3) ** 2); return mouthY(x) - 0.66 * Math.pow(k, 0.62); };
 
@@ -68,7 +68,7 @@ export function sculpt(p) {
     dz += 0.5 * G(2.9, 1.5, 2.5, 0.75);                    // brow ridge
     dz += 0.36 * G(0, 1.9, 1.2, 0.9);                      // glabella
     dz += 0.3 * G(0, 5.0, 5, 2.4);                          // upright forehead
-    dz -= 1.08 * G(3.2, -0.05, 1.75, 1.1);                 // orbit
+    dz -= 1.08 * G(3.3, -0.05, 1.75, 1.1);                 // orbit
     dz -= 0.30 * G(1.75, -0.4, 0.55, 0.95);                 // hollow beside the nose root
     dz -= 0.12 * G(2.7, -1.3, 1.3, 0.38);                   // tear trough
     dz += 0.6 * G(4.0, -3.3, 2.1, 1.7);                   // cheek apple (smile)
@@ -81,19 +81,19 @@ export function sculpt(p) {
     dz -= 0.2 * G(2.05, -4.25, 0.24, 0.5);                   // alar crease
     // mouth
     const ym = mouthY(x);
-    dz += 0.42 * G(0, -7.2, 2.7, 1.8);                       // muzzle
+    dz += 0.42 * G(0, -7.35, 2.7, 1.8);                       // muzzle
     dz -= 0.07 * G(0, -6.0, 0.28, 0.5);                   // philtrum
     dz += 0.09 * Math.exp(-(((y - ym - 0.2) / 0.2) ** 2)) * sstep(2.5, 1.5, x);
     dz += 0.16 * Math.exp(-(((y - ym + 0.42) / 0.36) ** 2)) * sstep(2.2, 0.9, x);
     dz -= 0.15 * Math.exp(-(((y - ym) / 0.1) ** 2)) * sstep(2.95, 2.45, x);
     dz -= 0.3 * G(2.7, mouthY(2.7), 0.36, 0.36);            // corners tucked in
-    dz -= 0.3 * G(0, -9.0, 1.5, 0.5);                     // under-lip groove
-    dz += 0.8 * G(0, -11.3, 1.9, 1.4);                   // chin
+    dz -= 0.3 * G(0, -9.3, 1.5, 0.5);                     // under-lip groove
+    dz += 0.8 * G(0, -11.8, 1.9, 1.5);                   // chin
     { // nasolabial fold: distance to segment
       const ax = 2.1, ay = -4.5, bx = 3.3, by = -7.9; const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2));
       const d2 = (x - ax - (bx - ax) * t) ** 2 + (y - ay - (by - ay) * t) ** 2; dz -= 0.15 * Math.exp(-d2 / 0.1);
     }
-    dz += 0.3 * G(0, -16.0, 1.0, 1.3);                     // adam's apple
+    dz += 0.3 * G(0, -16.6, 1.0, 1.3);                     // adam's apple
     dx *= front; dy *= front; dz *= front;
   }
   dx += 0.26 * G3(6.4, -1.8, 4.2, 1.6, 1.3, 3);             // zygomatic arch
@@ -139,4 +139,10 @@ export function beardDensity(a, y) {
   d *= lerp(lerp(0.62, 1, sstep(-6, -9.5, y)), 0.98, mo);                                             // cheeks lighter than chin and jaw
   d *= lerp(1, 0.55, sstep(62, 80, a) * sstep(-4.5, -2.5, y));                       // faded sideburn join
   return d;
+}
+
+export function texPoint(u, v) {
+  const th = invU(u), y = invV(v); let t = th, p;
+  for (let i = 0; i < 6; i++) { p = surf(t, y); let d = th - Math.atan2(p[0], p[2]); d = Math.atan2(Math.sin(d), Math.cos(d)); t += d; }
+  return surf(t, y);
 }

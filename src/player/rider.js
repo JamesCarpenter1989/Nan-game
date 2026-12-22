@@ -48,22 +48,26 @@ export function createRider(ctx) {
 
   // ---------------- head ----------------
   const { geo: skinGeo, head } = buildSkin(BI);
-  const ft = paintFace(ctx.isMobile ? 1024 : 2048);
+  const ft = paintFace(512);                       // painted placeholder / fallback until the photo-based texture loads
   const skinMat = new THREE.MeshPhysicalMaterial({ map: ft.map, bumpMap: ft.bump, bumpScale: 0.6, roughness: 0.6, envMapIntensity: 0.7, specularIntensity: 0.55, sheen: 0.15, sheenColor: new THREE.Color(1, 0.5, 0.4), sheenRoughness: 0.5 });
   skinned(skinGeo, skinMat);
   const ho = jpos('head');
   const eyes = new THREE.Mesh(buildEyes(ho), new THREE.MeshStandardMaterial({ map: paintEye(), roughness: 0.1 })); B.head.add(eyes);
   const htx = paintHair();
   const hair = new THREE.Mesh(buildHair(ho), flutter(new THREE.MeshPhongMaterial({ map: htx.map, alphaMap: htx.alpha, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, specular: 0x30261c, shininess: 22 }), 'uHair')); B.head.add(hair);
-  const btx = paintBeardShell();
-  const beard = new THREE.Mesh(buildBeard(head, ho), new THREE.MeshLambertMaterial({ map: btx.map, alphaMap: btx.alpha, alphaTest: 0.42, vertexColors: true })); B.head.add(beard);
+  const btx = paintBeardShell(); btx.alpha.channel = 1;
+  const beard = new THREE.Mesh(buildBeard(head, ho), new THREE.MeshLambertMaterial({ map: ft.map, alphaMap: btx.alpha, alphaTest: 0.42, vertexColors: true })); B.head.add(beard);
   const ring = new THREE.Mesh(buildEarring(ho), new THREE.MeshStandardMaterial({ color: 0xdadade, metalness: 1, roughness: 0.22 })); B.head.add(ring);
 
+  // face texture derived from James's own photos (baked offline into the head's UV layout)
+  { const L = new THREE.TextureLoader(), dir = './assets/rider/';
+    L.load(dir + (ctx.isMobile ? 'face_1k.jpg' : 'face.jpg'), (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; skinMat.map = t; skinMat.needsUpdate = true; beard.material.map = t; beard.material.needsUpdate = true; ft.map.dispose(); }, undefined, () => {});
+    L.load(dir + 'face_bump.jpg', (t) => { t.anisotropy = 4; const old = skinMat.bumpMap; skinMat.bumpMap = t; skinMat.bumpScale = 0.9; skinMat.needsUpdate = true; old.dispose(); }, undefined, () => {}); }
   const lidB = buildLids(ho), lids = new THREE.Mesh(lidB.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.7 })); lids.position.fromArray(lidB.pivot); B.head.add(lids);
   let blinkT = 2, blink = 0;
 
   // ---------------- body / outfits ----------------
-  const handTex = (() => { const c = makeCanvas(128), x = c.getContext('2d'); x.fillStyle = rgb(SKIN[0] - 6, SKIN[1] - 8, SKIN[2] - 8); x.fillRect(0, 0, 128, 128); overlay(x, noiseCanvas(128, 16, 8, 1.5), 'soft-light', 0.2, 1); x.strokeStyle = 'rgba(70,45,30,0.06)'; x.lineWidth = 0.8; for (let i = 0; i < 260; i++) { const px = (i * 37.7) % 128, py = (i * 53.3) % 128; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 2, py + 5); x.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+  const handTex = (() => { const c = makeCanvas(128), x = c.getContext('2d'); x.fillStyle = rgb(204, 160, 136); x.fillRect(0, 0, 128, 128); overlay(x, noiseCanvas(128, 16, 8, 1.5), 'soft-light', 0.2, 1); x.strokeStyle = 'rgba(70,45,30,0.06)'; x.lineWidth = 0.8; for (let i = 0; i < 260; i++) { const px = (i * 37.7) % 128, py = (i * 53.3) % 128; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 2, py + 5); x.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
   const handMat = new THREE.MeshStandardMaterial({ map: handTex, roughness: 0.6, envMapIntensity: 0.75 });
   let cur = null;
   function setOutfit(id) {
