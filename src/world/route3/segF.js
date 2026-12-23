@@ -68,7 +68,7 @@ export function build(W) {
   W.ribbon(M.conc, NLn, 0, NLn.len, -2.25, 2.25, 0.03, { v: 5, step: 3, c: 0xd2cdc2 });
   poly(M.conc, [XZ(-183, -830.6), XZ(-158.7, -826.7), XZ(-158.7, -834.7), XZ(-166.2, -834.7), XZ(-166.6, -847.8), XZ(-174.2, -847.8), XZ(-179.4, -838.5)], 0.026, 0xd6d1c6);
   // verges: dirt strip on both sides where there is no forecourt
-  W.ribbon(M.ground, IL, 0, ilS(-97), 3.25, 4.1, 0.012, { v: 6, step: 3, c: 0xbfb49a }); W.ribbon(M.ground, IL, 0, ilS(-97), -4.1, -3.25, 0.012, { v: 6, step: 3, c: 0xbfb49a });
+  W.ribbon(M.ground, IL, 0, ilS(-97), (s) => IL.hwAt(s), 4.1, 0.012, { v: 6, step: 3, c: 0xbfb49a }); W.ribbon(M.ground, IL, 0, ilS(-97), -4.1, (s) => -IL.hwAt(s), 0.012, { v: 6, step: 3, c: 0xbfb49a });
   // the open dirt ground south of the bend (temple fair ground) with its faded pink court
   poly(M.ground, [XZ(-217, -824.6), XZ(-190, -823.2), XZ(-186.5, -821.6), XZ(-186, -795), XZ(-217, -795)], 0.014, 0xcbb894);
   K.nc(() => K.flat(M.ground, -203, -816, -187.5, -799, 0.02, { c: 0xd8b0a0 }));

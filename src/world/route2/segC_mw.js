@@ -19,9 +19,13 @@ export function buildMahawong(W, C) {
   /* ================= corner compound fence (white, pierced top) round to its north gate ================= */
   {
     const g0 = [-357.7, -525.5], g1 = [-360.5, -528.3], c1 = [-350, -518.2], c2 = [-341.2, -512.7];
-    C.wall(g0, c1, { top: 'slots', h: 1.6 }); C.wall(c1, c2, { top: 'slots', h: 1.6 }); C.wall(c2, rmW(22, 6.0), { top: 'slots', h: 1.6 });
+    // the fence follows the rounded kerb of the junction (W.corners.rmWest, street.js) just behind the pavement
+    const cr = W.corners && W.corners.rmWest, bend = C.bend || [c2, rmW(22, 6.0)];
+    C.wall(g0, c1, { top: 'slots', h: 1.6 }); C.wall(c1, bend[0], { top: 'slots', h: 1.6 });
+    for (let i = 0; i < bend.length - 1; i++) C.wall(bend[i], bend[i + 1], { top: 'slots', h: 1.6, sp: 4 });
     C.barGate(g0, g1, 1.5, 0x2f62b0, { posts: 1.75 });
-    for (const [x, z, id, w] of [[-355.6, -523.6, 'plate', 1.4], [-353.2, -521.3, 'no', 0.5], [-345, -515.2, 'no', 0.5], [-341.45, -506, 'no', 0.5]]) { const q = MW.near(x, z), a = MW.at(q.s); const ry = x > -342 ? PI / 2 : Math.atan2(-a.nx, -a.nz); C.sign(M4(x + Math.sin(ry) * 0.1, 0, z + Math.cos(ry) * 0.1, ry), id, 0, 1.05, 0, w); }
+    for (const [x, z, id, w] of [[-355.6, -523.6, 'plate', 1.4], [-353.2, -521.3, 'no', 0.5]]) { const q = MW.near(x, z), a = MW.at(q.s); const ry = Math.atan2(-a.nx, -a.nz); C.sign(M4(x + Math.sin(ry) * 0.1, 0, z + Math.cos(ry) * 0.1, ry), id, 0, 1.05, 0, w); }
+    if (cr) for (const k of [2, 6]) { const p = bend[k], q = bend[k + 1], x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, ry = Math.atan2(x - cr.O.x, z - cr.O.z); C.sign(M4(x + Math.sin(ry) * 0.1, 0, z + Math.cos(ry) * 0.1, ry), 'no', 0, 1.05, 0, 0.5); }
     { const a = C.at(RM, 14, 12.4); C.standee(a.x, a.z, PI / 2 + 0.2, 'estateV', 1.0, 0.25); }
     K.box(M.conc, 3.6, 0.05, 17, -364.9, 0, -521.1, { ry: -PI / 4, c: 0xcfc9bb });
     // orange / white water barriers down the middle of the junction mouth

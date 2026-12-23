@@ -14,7 +14,8 @@ export function makeH(W) {
   /* ---------- frames (local +z faces the road) ---------- */
   // Phakong: z on the centreline, dist from it, side +1 = east, -1 = west. West side: local +x = north; east side: local +x = south.
   const phS = (z) => { let lo = 0, hi = PH.len; for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (PH.at(m).z > z) lo = m; else hi = m; } return lo; };
-  H.ph = (z, dist, side) => { const a = PH.at(phS(z), side * dist); a.face = Math.atan2(-side * a.nx, -side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); return a; };
+  H.ph = (z, dist, side) => { const sv = phS(z), a = PH.at(sv, PH.re ? PH.re(sv, side * dist) : side * dist);   // surveyed distance -> today's cross-section
+    a.face = Math.atan2(-side * a.nx, -side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); return a; };
   // lane: nearest point to (x,z), pushed out to `dist` on the same side
   H.il = (x, z, dist) => { const q = IL.near(x, z), side = Math.sign(q.off) || 1, a = IL.at(q.s, side * (dist == null ? Math.abs(q.off) : dist)); a.face = Math.atan2(-side * a.nx, -side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); return a; };
   H.frame = (x, z, ry) => ({ x, z, face: ry, Pm: M4(x, 0, z, ry) });

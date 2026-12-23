@@ -44,6 +44,11 @@ function makeRoad(name, w, pw, p) {
       const cl = Math.max(0, Math.min(s, q.s + ds)), over = q.s + ds - cl;
       return { s: cl, off, d: Math.hypot(off, over) };
     },
+    // half width of the carriageway and pavement width at distance s (roads may taper: see buildStreet)
+    hwAt() { return w / 2; },
+    pwAt() { return road.noPave ? 0 : pw; },
+    // distance from the carriageway edge (negative on the road)
+    edge(x, z) { const q = road.near(x, z); return q.d - road.hwAt(q.s); },
   };
   ALL_ROADS.push(road);
   return road;
@@ -73,14 +78,16 @@ export function buildStreet(ctx) {
   W.spill = P.spill;
 
   /* ---------------- roads ---------------- */
-  const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [4, -385], [11, -436], [74, -611], [136, -770], [166, -838]]); // north of the junction: OSM (route 3)
+  const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [1.2, -365], [4.1, -380], [7.5, -400], [10.8, -420], [12.6, -430], [16.6, -450], [21.2, -465], [26.8, -480], [34, -500], [74, -611], [136, -770], [166, -838]]);
+  // north of the junction the line is fitted to the satellite in the test section's own frame (the built street sits 2.8 m east of
+  // Google's imagery all the way up, checked at z -200 and -285): the real road swings gently between z -360 and -480 (no kinks).
   // Route 2 roads come from OpenStreetMap: game = OSM + (-3, +7) metres (see ROUTE2.md)
   const MW = makeRoad('mahawong', 8.5, 1.6, [[-457, -724], [-455.5, -708], [-452, -694], [-443, -680], [-430, -660], [-411, -640], [-402.6, -630], [-395.7, -620], [-389.8, -610], [-381, -595], [-358, -535], [-346, -523], [-323, -510], [-230, -460], [-200, -440.5], [-110, -396], [-3, -340], [100, -300], [200, -262], [260, -240]]);
   const RM = makeRoad('ropmueang', 8, 1.6, [[-323, -510], [-372, -450], [-423, -388]]);
   const MT = makeRoad('montien', 5.6, 0.4, [[-283, -488.5], [-286, -476], [-290, -460], [-299.5, -440], [-305.5, -420], [-308.5, -410], [-311, -396]]);
   const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-300, -791.5], [-293.5, -797], [-291, -804], [-299.7, -853.6]]); // seg E: ends at the cross road (cross road + north lane are drawn by route2/segE.js)
   // route 3 lane: from segment E's cross road east past Inlamai to Phakong (OSM)
-  const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-238, -858.4], [-225, -858.5], [-215, -857], [-210, -854.3], [-205.5, -849], [-201, -842], [-196, -835], [-191.5, -829.6], [-187, -826.8], [-180, -825], [-170, -823.9], [-160, -823.3], [-140, -821.8], [-120, -820.4], [-100, -818.6], [-91, -817.7], [-39, -809], [34, -817], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
+  const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-238, -858.4], [-225, -858.5], [-215, -857], [-210, -854.3], [-205.5, -849], [-201, -842], [-196, -835], [-191.5, -829.6], [-187, -826.8], [-180, -825], [-170, -823.9], [-160, -823.3], [-140, -821.8], [-120, -820.4], [-100, -818.6], [-91, -817.7], [-75, -815], [-62, -812.7], [-52, -810.9], [-45, -810.1], [-40, -809.9], [-35, -810.2], [-30, -810.9], [-25, -811.9], [-20, -813.1], [-10, -815.2], [0, -816.8], [10.5, -817.8], [21, -818.6], [31, -819.2], [40.5, -819.7], [46, -820.4], [51.3, -821.5], [61, -823.9], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
   // the crossroads on Mahawong just north of the old city wall, at (-381,-595): its west and east arms are short
   // side-street stubs (their concrete is laid by route2/segC_mw.js). Being roads, they open the kerbs and
@@ -93,8 +100,43 @@ export function buildStreet(ctx) {
   const flare = (r, sd, s) => r === MW && sd < 0 && s > sX - 66.5 && s < sX - 43;
   // per-road options: noPave = no pavement/kerbs, noPaint = no markings, single = one yellow centre line, conc = concrete surface
   MT.noPave = true; MT.single = true; IL.noPave = true; IL.single = true; HL.noPave = HL.noPaint = HL.conc = true;
-  const ROADS = [PH, MW, MP, RM, MT, HL, IL, CW, CE]; W.roads = { PH, MW, MP, RM, MT, HL, IL, CW, CE }; W.ROADS = ROADS; W.makeRoad = makeRoad;
-  W.pk = (z, off = 0) => PH.at(PH.near(-2, z).s, off);
+  // the traffic-light cross street on Phakong at z -531 (route 3, segment I builds its frontages): straight WNW-ESE, 78 m each way,
+  // west arm pale concrete, east arm asphalt. A normal road, so Phakong's kerbs and pavements open for it and it lies flush.
+  const XS = (() => { let j = PH.pts[0]; for (const q of PH.pts) if (Math.abs(q.z + 531) < Math.abs(j.z + 531)) j = q; const jx = j.x + (-531 - j.z) * j.tx / j.tz, ux = 0.936, uz = 0.352;
+    return makeRoad('phakong-cross', 9, 2.4, [[jx - ux * 78, -531 - uz * 78], [jx, -531], [jx + ux * 78, -531 + uz * 78]]); })();
+  XS.dashY = true;
+  const ROADS = [PH, MW, MP, RM, MT, HL, IL, CW, CE, XS]; W.roads = { PH, MW, MP, RM, MT, HL, IL, CW, CE, XS }; W.ROADS = ROADS; W.makeRoad = makeRoad;
+  const zS = (r, z) => { let b = 0, bd = Infinity; for (const q of r.pts) { const d = Math.abs(q.z - z); if (d < bd) { bd = d; b = q.s; } } return b; };   // distance along r where it passes z
+  const xS = (r, x) => { let b = 0, bd = Infinity; for (const q of r.pts) { const d = Math.abs(q.x - x); if (d < bd) { bd = d; b = q.s; } } return b; };
+  const ramp = (s, a, b, va, vb) => va + (vb - va) * Math.max(0, Math.min(1, (s - a) / (b - a)));
+  /* ---- widths that change along a road ----
+     Phakong from the test section up to the Inlamai-lane junction: same 9 m of asphalt (two 3.4 m lanes + shoulders), but the
+     pavements are only as wide as each frontage needs (1.4 m at least instead of 3.3 m everywhere), so the shophouse fronts
+     stand up to 1.9 m closer to the centre line, as they really do.
+     Mahawong north of z -675: a 6 m plain concrete road without pavements or lines, up to the hotel-lane junction.
+     Inlamai lane east of the wat bend: 5.4 m. */
+  { // How far each frontage could come forward: [z of the centre line going north, metres]. Measured on the built street: the
+    // clear width between the old kerb and the first step, post, stall or awning of each plot (0 = its porch already stands at the kerb).
+    const PULL = { E: [[-362, 0], [-367, 1.6], [-384, 0], [-405, 1.9], [-459, 1.3], [-463, 0], [-479, 0.1], [-499, 0.7], [-523, 1.9], [-540, 0.6], [-577, 1], [-578, 0], [-588, 1.6], [-615, 1.9], [-649, 1.7], [-664, 1.9], [-731, 1.8], [-739, 1.9], [-772, 0]],
+      W: [[-362, 0], [-367, 1.9], [-382, 0], [-417, 1.3], [-437, 1.9], [-509, 1.5], [-510, 0.6], [-527, 1.5], [-529, 1.9], [-539, 1.4], [-555, 1.9], [-595, 0.1], [-614, 0.4], [-615, 1.1], [-616, 1.9], [-772, 0]] };
+    const pull = (s, sd) => { const z = PH.at(s).z, t = sd > 0 ? PULL.E : PULL.W; let v = 0; for (const [z0, d] of t) { if (z0 >= z) v = d; else break; } return v; };
+    PH.pwAt = (s, sd = 1) => 3.3 - pull(s, sd);
+    const a = zS(PH, -362), b = zS(PH, -374), c = zS(PH, -772), d = zS(PH, -782);
+    PH.edgeAt = (s) => s < c ? ramp(s, a, b, 4.0, 3.45) : ramp(s, c, d, 3.45, 4.0); }
+  { const a = zS(MW, -677), b = zS(MW, -662); MW.hwAt = (s) => ramp(s, a, b, 3.0, 4.25); MW.pwAt = (s) => s < (a + b) / 2 ? 0 : 1.6; MW.noPaintAt = (s) => s < b + 3; MW.concTo = (a + b) / 2; }
+  { const a = xS(IL, -196), b = xS(IL, -187); IL.hwAt = (s) => ramp(s, a, b, 3.25, 2.7); }
+  XS.jc = XS.at(XS.len / 2); XS.concTo = XS.len / 2 - 4.5;
+  // Segments were laid out against the old cross-sections (distance from the centre line). remap(road, s, d) gives the distance
+  // that keeps a thing in the same place relative to the kerb, the pavement or the building line now that the widths changed.
+  const remapper = (r, oHw, oPw) => (s, d) => {
+    const sg = d < 0 ? -1 : 1, a = Math.abs(d), hw = r.hwAt(s), pw = r.pwAt(s, sg); if (Math.abs(hw - oHw) < 1e-3 && Math.abs(pw - oPw) < 1e-3) return d;
+    const oAv = 0.14 + oPw, av = pw > 0 ? 0.14 + pw : 0.3, keep = Math.min(0.7, av / 2);
+    if (a <= oHw) return sg * a * hw / oHw;
+    const e = a - oHw; if (e >= oAv) return sg * (hw + av + e - oAv);
+    return sg * (hw + (e <= keep ? e : keep + (e - keep) * (av - keep) / (oAv - keep)));
+  };
+  PH.re = remapper(PH, 4.5, 3.3); MW.re = remapper(MW, 4.25, 1.6);
+  W.pk = (z, off = 0) => { const s = PH.near(-2, z).s; return PH.at(s, PH.re(s, off)); };
   W.mw = (x, off = 0) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).x < x) lo = m; else hi = m; } return MW.at(lo, off); };
   W.mwNear = (x, z, off) => { const q = MW.near(x, z), a = MW.at(q.s, off), sg = Math.sign(off) || 1; a.face = Math.atan2(-sg * a.nx, -sg * a.nz); return a; };
   const sPH = (z) => PH.near(-2, z).s, sMW = (x) => W.mw(x).s;
@@ -109,19 +151,22 @@ export function buildStreet(ctx) {
   const T = W.T = makeTerrain();
   T.profile(MW.ctrl, [[0, TOP], [14, 2.95], [26, 2.85], [34, 2.65], [42, 2.2], [50, 1.6], [58, 0.95], [66, 0.4], [74, 0.1], [82, 0], [MW.len, 0]]);
   T.profile(HL.ctrl, [[0, TOP], [40, 2.85], [115, TER], [HL.len, TER]]);
-  T.profile(IL.ctrl, [[0, TER], [352, TER], [368, 2.1], [386, 1.4], [404, 0.65], [420, 0.18], [432, 0], [IL.len, 0]]);
+  { const k = IL.near(91, -831).s - 354.4;   // the descent starts at the bend at (91,-831), wherever the line west of it runs
+    T.profile(IL.ctrl, [[0, TER], [352 + k, TER], [368 + k, 2.1], [386 + k, 1.4], [404 + k, 0.65], [420 + k, 0.18], [432 + k, 0], [IL.len, 0]]); }
+  T.profile(XS.ctrl, [[0, 0], [XS.len, 0]]);
   for (const pts of [[[-384, -869.5], [-345, -863.5], [-300, -857.5], [-246, -858]], [[-304.5, -860.4], [-305.5, -908]], [[-292, -798.5], [-284.6, -786], [-284.6, -736]], [[-345, -864.6], [-344.6, -908]]]) T.profile(pts, [[0, TER], [1, TER]]); // segment E's lanes
   T.profile(PH.ctrl, [[0, 0], [PH.len, 0]]);                             // Phakong runs along the foot of the terrace
   T.bake(2); K.terrain = T; W.heightAt = ctx.heightAt = heightAt;
-  const roadGap = (x, z, skip) => { let m = Infinity; for (const r of ROADS) { if (r === skip) continue; m = Math.min(m, r.near(x, z).d - r.w / 2); } return m; };
+  const roadGap = (x, z, skip) => { let m = Infinity; for (const r of ROADS) { if (r === skip) continue; m = Math.min(m, r.edge(x, z)); } return m; };
 
   function ribbon(mat, road, s0, s1, offA, offB, y, o = {}) {
-    const step = o.step || 2, pos = [], uv = [], lo = Math.min(offA, offB), hi = Math.max(offA, offB), vS = o.v || 12;
-    const u = (off) => o.metric ? off / o.metric : (off - offA) / (offB - offA);
+    // offA / offB: metres right of the centre line, or functions of the distance along the road (tapering strips)
+    const step = o.step || 2, pos = [], uv = [], vS = o.v || 12, fA = typeof offA === 'function' ? offA : () => offA, fB = typeof offB === 'function' ? offB : () => offB;
+    const sw = fA((s0 + s1) / 2) > fB((s0 + s1) / 2), fLo = sw ? fB : fA, fHi = sw ? fA : fB;
     for (let s = s0; s < s1 - 1e-3; s += step) {
-      const e = Math.min(s1, s + step), a = road.at(s), b = road.at(e);
-      if (o.skip) { const m = road.at((s + e) / 2, (lo + hi) / 2); if (o.skip(m.x, m.z, (s + e) / 2)) continue; }
-      const P4 = [[a, lo], [a, hi], [b, hi], [b, lo]].map(([q, off]) => [q.x + q.nx * off, q.z + q.nz * off, u(off), q.s / vS]);
+      const e = Math.min(s1, s + step), a = road.at(s), b = road.at(e), la = fLo(a.s), ha = fHi(a.s), lb = fLo(b.s), hb = fHi(b.s);
+      if (o.skip) { const m = road.at((s + e) / 2, (la + ha + lb + hb) / 4); if (o.skip(m.x, m.z, (s + e) / 2)) continue; }
+      const P4 = [[a, la, sw ? 1 : 0], [a, ha, sw ? 0 : 1], [b, hb, sw ? 0 : 1], [b, lb, sw ? 1 : 0]].map(([q, off, k]) => [q.x + q.nx * off, q.z + q.nz * off, o.metric ? off / o.metric : k, q.s / vS]);
       for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(P4[i][0], y, P4[i][1]); uv.push(P4[i][2], P4[i][3]); }
     }
     if (!pos.length) return;
@@ -142,28 +187,73 @@ export function buildStreet(ctx) {
       K.add(g, M.ground, null, undefined, null, 'drape', 0.025);
     }
   }
+  // rounded junction corners (see corner() below): pavement and kerb stones inside a corner's cut are left out and redrawn on the arc
+  const cuts = [], inCut = (x, z) => cuts.some((f) => f(x, z));
+  const CORNERS = W.corners = {};
+  // corner(name, rA, sA, sdA, rB, sB, sdB, R): the land corner between side sdA of road rA and side sdB of road rB, near
+  // distances sA / sB along them, rounded to kerb radius R. Returns the arc so segments can bend fences round it.
+  function corner(name, rA, sA, sdA, rB, sB, sdB, R, o = {}) {
+    const a = rA.at(sA, sdA * rA.hwAt(sA)), b = rB.at(sB, sdB * rB.hwAt(sB));
+    // kerb lines: point + direction; C = where they cross
+    const den = a.tx * b.tz - a.tz * b.tx, t = ((b.x - a.x) * b.tz - (b.z - a.z) * b.tx) / den, C = { x: a.x + a.tx * t, z: a.z + a.tz * t };
+    // unit directions from C along each kerb, towards the sample points (so the wedge between them is the land corner)
+    const un = (q) => { const l = Math.hypot(q.x - C.x, q.z - C.z); return { x: (q.x - C.x) / l, z: (q.z - C.z) / l }; };
+    const uA = un(a), uB = un(b), cs = uA.x * uB.x + uA.z * uB.z, half = Math.acos(Math.max(-1, Math.min(1, cs))) / 2, tl = R / Math.tan(half);
+    const bx = uA.x + uB.x, bz = uA.z + uB.z, bl = Math.hypot(bx, bz), O = { x: C.x + bx / bl * R / Math.sin(half), z: C.z + bz / bl * R / Math.sin(half) };
+    const T1 = { x: C.x + uA.x * tl, z: C.z + uA.z * tl }, T2 = { x: C.x + uB.x * tl, z: C.z + uB.z * tl };
+    let a1 = Math.atan2(T1.z - O.z, T1.x - O.x), a2 = Math.atan2(T2.z - O.z, T2.x - O.x); while (a2 - a1 > PI) a2 -= 2 * PI; while (a2 - a1 < -PI) a2 += 2 * PI;
+    const pw = o.pw == null ? Math.max(rA.pwAt(sA, sdA), rB.pwAt(sB, sdB)) : o.pw;
+    const arc = (rad, n = 12) => { const out = []; for (let i = 0; i <= n; i++) { const an = a1 + (a2 - a1) * i / n; out.push([O.x + Math.cos(an) * rad, O.z + Math.sin(an) * rad]); } return out; };
+    // inside the cut = within the corner's tangent kite (plus the pavement behind it)
+    const nA = { x: (O.x - T1.x) / R, z: (O.z - T1.z) / R }, nB = { x: (O.x - T2.x) / R, z: (O.z - T2.z) / R };
+    cuts.push((x, z) => { const dx = x - C.x, dz = z - C.z, ua = dx * uA.x + dz * uA.z, ub = dx * uB.x + dz * uB.z, da = dx * nA.x + dz * nA.z, db = dx * nB.x + dz * nB.z;
+      return (ua > -pw - 1 && ua < tl && da > -0.5 && da < pw + 0.6) || (ub > -pw - 1 && ub < tl && db > -0.5 && db < pw + 0.6); });
+    const c = CORNERS[name] = { C, O, R, T1, T2, a1, a2, pw, arc, rw: o.rw, yR: o.yR == null ? 0.004 : o.yR, uA, uB, tl };
+    return c;
+  }
+  function drawCorner(c) {
+    const n = Math.max(6, Math.ceil(Math.abs(c.a2 - c.a1) * c.R / 0.9)), kerb = c.arc(c.R, n), back = c.arc(Math.max(0.05, c.R - 0.14 - c.pw), n), front = c.arc(c.R - 0.14, n);
+    const tri = (mat, pts, y, col, sc) => { const pos = [], uv = []; for (const [x, z] of pts) { pos.push(x, y, z); uv.push(x / sc, z / sc); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); K.add(g, mat, null, col); };
+    const up = (p, q, r3) => ((q[0] - p[0]) * (r3[1] - p[1]) - (q[1] - p[1]) * (r3[0] - p[0])) > 0 ? [p, r3, q] : [p, q, r3];   // wind so the face looks up
+    // asphalt over the cut-off tip, pavement ring, kerb stones
+    const asph = [], pave = [];
+    for (let i = 0; i < n; i++) { asph.push(...up([c.C.x, c.C.z], kerb[i], kerb[i + 1])); pave.push(...up(front[i], back[i], back[i + 1]), ...up(front[i], back[i + 1], front[i + 1])); }
+    tri(M.asph, asph, c.yR + 0.001, undefined, 12); tri(M.pave, pave, 0.095, undefined, 3.3);
+    for (let i = 0; i < n; i++) {
+      const p = kerb[i], q = kerb[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]), mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, ry = Math.atan2(q[0] - p[0], q[1] - p[1]);
+      const inx = c.O.x - mx, inz = c.O.z - mz, il = Math.hypot(inx, inz);
+      K.nc(() => K.box(M.conc, 0.18, 0.15, len + 0.04, mx + inx / il * 0.07, 0, mz + inz / il * 0.07, { ry, c: c.rw ? (i % 2 ? 0xd8362e : 0xf6f3ea) : 0xd6d0c2, r: 0.03 }));
+    }
+  }
+  // Ropmueang x Mahawong: the walled compound's kerb sweeps round on a wide ~17 m radius (the mouth of Ropmueang is flared), the
+  // glazed corner pavilion's on ~5 m, both with red/white kerbs, instead of two square corners
+  { const sJm = MW.near(-323, -510).s;
+    corner('rmWest', MW, sJm - 14, 1, RM, 14, 1, 17.5, { rw: true });
+    corner('rmEast', MW, sJm + 14, 1, RM, 14, -1, 5, { rw: true }); }
+
   for (const r of ROADS) {
-    const yR = r === PH ? 0.02 : 0.004, hw = r.w / 2, isPH = r === PH;
-    ribbon(r.conc ? M.conc : M.asph, r, 0, r.len, -hw, hw, yR, { v: 12, step: 4, c: r.conc ? 0xcfc8ba : undefined });
-    const skipP = (x, z) => ROADS.some((o) => o !== r && o.near(x, z).d < o.w / 2 + (isPH ? 0.35 : o === PH ? o.pw + 0.4 : 0.35));
+    const yR = r === PH ? 0.02 : 0.004, isPH = r === PH, hw = (s) => r.hwAt(s);
+    const surf = (mat, s0, s1, c) => ribbon(mat, r, s0, s1, (s) => -hw(s), hw, yR, { v: 12, step: r.hwAt(0) === r.hwAt(r.len) && r.concTo == null ? 4 : 2, c });
+    if (r.concTo != null) { surf(M.conc, 0, r.concTo, 0xcfc8ba); surf(M.asph, r.concTo, r.len); } else surf(r.conc ? M.conc : M.asph, 0, r.len, r.conc ? 0xcfc8ba : undefined);
+    const skipP = (x, z) => inCut(x, z) || ROADS.some((o) => { if (o === r) return false; const q = o.near(x, z); return q.d < o.hwAt(q.s) + (isPH ? 0.35 : o === PH ? o.pwAt(q.s, q.off) + 0.4 : 0.35); });
     for (const sd of (r.noPave ? [] : [-1, 1])) {
-      ribbon(M.pave, r, 0, r.len, sd * (hw + 0.14), sd * (hw + 0.14 + r.pw), 0.095, { v: 3.3, step: 1, skip: (x, z, s) => skipP(x, z) || flare(r, sd, s) });
-      if (r === MW && sd < 0) ribbon(M.asph, r, sX - 66.5, sX - 43, -(hw + r.pw + 0.2), -hw, yR, { v: 12, step: 2, metric: 4 });
+      ribbon(M.pave, r, 0, r.len, (s) => sd * (hw(s) + 0.14), (s) => sd * (hw(s) + 0.14 + Math.max(0.01, r.pwAt(s, sd))), 0.095, { v: 3.3, step: 1, skip: (x, z, s) => r.pwAt(s, sd) <= 0 || skipP(x, z) || flare(r, sd, s) });
+      if (r === MW && sd < 0) ribbon(M.asph, r, sX - 66.5, sX - 43, -(r.w / 2 + r.pw + 0.2), -r.w / 2, yR, { v: 12, step: 2, metric: 4 });
       // kerbs: red/white near the junction, plain elsewhere
       let shortTo = -1;
       for (let s = 0; s < r.len; s += 1) {
-        const m = r.at(s + 0.5, sd * (hw + 0.07)), gone = skipP(m.x, m.z) || flare(r, sd, s + 0.5) || (isPH && inDrive(sd, m.z)) || m.x < -470 || m.x > 135 || m.z < -890 || m.z > -118;
-        const dj = Math.hypot(m.x - JX, m.z - JZ), painted = dj < 34 || (isPH && m.z > -208 && m.z < -150 && sd < 0);
+        const m = r.at(s + 0.5, sd * (hw(s + 0.5) + 0.07)), gone = r.pwAt(s + 0.5, sd) <= 0 || skipP(m.x, m.z) || flare(r, sd, s + 0.5) || (isPH && inDrive(sd, m.z)) || m.x < -470 || m.x > 135 || m.z < -890 || m.z > -118;
+        const dj = Math.hypot(m.x - JX, m.z - JZ), painted = dj < 34 || (isPH && m.z > -208 && m.z < -150 && sd < 0) || (r === XS && Math.hypot(m.x - XS.jc.x, m.z - XS.jc.z) < 22) || (isPH && Math.hypot(m.x - XS.jc.x, m.z - XS.jc.z) < 22);
         const longK = m.x < -150 || m.x > 110 || m.z < -420 || m.z > -140 ? 8 : 4;
         let len = 1;
         if (!painted && s >= shortTo) {
           if (s % longK) continue;
           // a long stone only where its whole length is clear; next to a side road fall back to 1 m stones
-          let clear = !gone; for (let t = 0.5; clear && t < longK; t += 1) { const q = r.at(s + t, sd * (hw + 0.07)); if (skipP(q.x, q.z) || flare(r, sd, s + t)) clear = false; }
+          let clear = !gone; for (let t = 0.5; clear && t < longK; t += 1) { const q = r.at(s + t, sd * (hw(s + t) + 0.07)); if (r.pwAt(s + t, sd) <= 0 || skipP(q.x, q.z) || flare(r, sd, s + t)) clear = false; }
           if (clear) len = longK; else shortTo = s + longK;
         }
         if (gone) continue;
-        const mm = len === 1 ? m : r.at(s + longK / 2, sd * (hw + 0.07));
+        const mm = len === 1 ? m : r.at(s + longK / 2, sd * (hw(s + longK / 2) + 0.07));
         { // kerb stone with a rounded road-side nose
           const sh = new THREE.Shape(); [[-0.09, 0], [-0.09, 0.15], [0.03, 0.15], [0.065, 0.135], [0.085, 0.1], [0.09, 0]].forEach(([a, b], i) => i ? sh.lineTo(a, b) : sh.moveTo(a, b));
           const g = new THREE.ExtrudeGeometry(sh, { depth: len + 0.01, bevelEnabled: false }); g.translate(0, 0, -len / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getZ(i) / 2, (p.getX(i) + p.getY(i)) / 2);
@@ -172,14 +262,16 @@ export function buildStreet(ctx) {
       }
     }
     // paint: yellow centre line, white edge lines (broken at junctions)
-    const nearJ = (x, z) => ROADS.some((o) => o !== r && o.near(x, z).d < o.w / 2 + 6.5);
+    const nearJ = (x, z, s) => (r.noPaintAt && r.noPaintAt(s)) || ROADS.some((o) => o !== r && o.edge(x, z) < 6.5);
     const mk = { metric: 1.6, v: 1.6, step: 2, skip: nearJ };
     if (r.noPaint) continue;
     if (r.single) ribbon(M.mark, r, 0, r.len, -0.06, 0.06, yR + 0.012, { ...mk, c: 0xe8b020 });
+    else if (r.dashY) ribbon(M.mark, r, 0, r.len, -0.07, 0.07, yR + 0.012, { ...mk, c: 0xe8b020, skip: (x, z, s) => nearJ(x, z, s) || (s % 8) > 4 });
     else if (r !== MP) { ribbon(M.mark, r, 0, r.len, -0.17, -0.05, yR + 0.012, { ...mk, c: 0xe8b020 }); ribbon(M.mark, r, 0, r.len, 0.05, 0.17, yR + 0.012, { ...mk, c: 0xe8b020 }); }
-    else ribbon(M.mark, r, 0, r.len, -0.07, 0.07, yR + 0.012, { ...mk, c: 0xf0ede4, skip: (x, z, s) => nearJ(x, z) || (s % 9) > 4 });
-    if (!r.single) for (const sd of [-1, 1]) ribbon(M.mark, r, 0, r.len, sd * (hw - 0.5), sd * (hw - 0.36), yR + 0.012, { ...mk, c: 0xf0ede4 });
+    else ribbon(M.mark, r, 0, r.len, -0.07, 0.07, yR + 0.012, { ...mk, c: 0xf0ede4, skip: (x, z, s) => nearJ(x, z, s) || (s % 9) > 4 });
+    if (!r.single) for (const sd of [-1, 1]) { const e = (s) => (r.edgeAt ? r.edgeAt(s) : hw(s) - 0.5); ribbon(M.mark, r, 0, r.len, (s) => sd * e(s), (s) => sd * (e(s) + 0.14), yR + 0.012, { ...mk, c: 0xf0ede4 }); }
   }
+  for (const k in CORNERS) drawCorner(CORNERS[k]);
   // junction paint: stop lines + zebra crossings (traffic keeps left)
   {
     const sJ = PH.near(JX, JZ).s, mJ = MW.near(JX, JZ).s, y = 0.034;
@@ -250,7 +342,7 @@ export function buildStreet(ctx) {
   const free = (b, pad = 0.4, roadPad = 1.2) => {
     for (const [dx, dz] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const c = Math.cos(b.ry), s = Math.sin(b.ry), lx = dx * b.hw, lz = dz * b.hd, px = b.x + lx * c + lz * s, pz = b.z - lx * s + lz * c;
-      for (const r of ROADS) if (r.near(px, pz).d < r.w / 2 + r.pw + roadPad) return false;
+      for (const r of ROADS) { const q = r.near(px, pz); if (q.d < r.hwAt(q.s) + r.pwAt(q.s, q.off) + roadPad) return false; }
     }
     for (const c of cols) if (Math.abs(c.x - b.x) < 30 && Math.abs(c.z - b.z) < 30 && obbHit(b, c, pad)) return false;
     for (const c of zones) if (obbHit(b, c, pad)) return false;
@@ -260,7 +352,7 @@ export function buildStreet(ctx) {
   function rowAlong(road, s0, s1, side, o = {}) {
     let s = s0;
     while (s < s1) {
-      const w = rnd(o.minW || 5.5, o.maxW || 10), d = rnd(8, 12), setb = road.w / 2 + road.pw + 0.5 + (o.setback || 0) + (R() < 0.3 ? rnd(0.5, 3) : 0);
+      const w = rnd(o.minW || 5.5, o.maxW || 10), d = rnd(8, 12), setb = road.hwAt(s) + road.pwAt(s, side) + 0.5 + (o.setback || 0) + (R() < 0.3 ? rnd(0.5, 3) : 0);
       const a = road.at(s + w / 2, side * (setb + d / 2)), face = Math.atan2(-side * a.nx, -side * a.nz), box = { x: a.x, z: a.z, hw: w / 2, hd: d / 2, ry: face };
       if (free(box, 0.1, 0.2)) {
         const far = o.far || !nearPlay(a.x, a.z); K.setFar(far);

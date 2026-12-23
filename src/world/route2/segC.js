@@ -12,6 +12,8 @@ export function build(W) {
   const { K, M, CUT, FA, R, rnd, pick, col, B, P } = W;
   const C = makeC(W), RM = W.roads.RM, E = -1, Wt = 1, PV = 5.6; // PV = back of the footpath
   const pt = (s, off) => { const a = C.at(RM, s, off); return [a.x, a.z]; };  // off > 0 = west side
+  // fence line round the rounded west corner of the junction (kerb arc from street.js), shared with segC_mw
+  { const cr = W.corners && W.corners.rmWest; C.bend = cr ? cr.arc(cr.R - cr.pw - 0.39, 9) : null; }
   const fac = (Pm, cell, w, h, x, y, z, c, ry) => K.quad(M.fac, w, h, x, y, z, { P: Pm, uv: FA[cell], c, ry });
   const scoot = (s, off, turn, c) => { const a = C.at(RM, s, off); P.scooter(a.x, a.z, a.ry + turn, c); };
   const lace = (Pm, w, x, y, z, c, n) => { n = n || Math.max(1, Math.round(w / 1.6)); for (let i = 0; i < n; i++) K.quad(M.cut, w / n, 0.34, x - w / 2 + (i + 0.5) * w / n, y, z, { P: Pm, uv: CUT.lace, c }); };
@@ -253,7 +255,7 @@ export function build(W) {
   const FO = 6.0; // fence line
   {
     // white post-and-panel fence with the pierced top, blue tube gate, blue plates
-    C.wall(pt(22, FO), pt(38, FO), { top: 'slots', h: 1.6 }); C.wall(pt(42, FO), pt(61, FO), { top: 'slots', h: 1.6 });
+    C.wall(C.bend ? C.bend[C.bend.length - 1] : pt(22, FO), pt(38, FO), { top: 'slots', h: 1.6 });   // from the end of the rounded junction corner (segC_mw) C.wall(pt(42, FO), pt(61, FO), { top: 'slots', h: 1.6 });
     C.barGate(pt(38, FO), pt(42, FO), 1.5, 0x2f62b0, { posts: 1.75 });
     for (const [s, id, w] of [[30, 'no', 0.55], [44.2, 'no', 0.5], [47.5, 'plate', 1.5]]) { const a = C.at(RM, s, FO - 0.09); C.sign(M4(a.x, 0, a.z, a.ry - PI / 2), id, 0, 1.05, 0, w); }
     { const a = C.at(RM, 33, 5.0); const Pm = M4(a.x, 0, a.z, a.ry); K.cyl(M.metal, 0.035, 0.035, 2.9, 0, 0, 0, { n: 6, P: Pm, c: 0xa0a4a6 }); for (const s of [1, -1]) C.sign(Pm, 'stR', 0, 2.66, s * 0.025, 1.5, { ry: s < 0 ? PI : 0 }); col(a.x, a.z, 0.25, 0.25, 0); }
@@ -275,7 +277,7 @@ export function build(W) {
     for (const [s, off] of [[45.5, 8.2], [48, 9.2], [51.5, 8.0], [56.5, 9.0], [59, 8.4]]) { const a = C.at(RM, s, off); P.banana(a.x, a.z, rnd(1.0, 1.3)); }
     for (const [s, off, sc] of [[57.5, 12, 1.2], [62, 26, 1.5], [40, 30, 1.4]]) { const a = C.at(RM, s, off); P.tree(a.x, a.z, sc); }
     // lawn of the corner compound (drawn here so it meets both fences)
-    C.poly(M.ground, [[-360.5, -528.3], [-357.7, -525.5], [-350, -518.2], [-341.2, -512.7], [-341.75, -496.8], pt(61, FO + 0.1), pt(61, 20), pt(40, 34), [-372, -517], [-366.5, -524.5]], 0.02, 0x9cba60);
+    C.poly(M.ground, [[-360.5, -528.3], [-357.7, -525.5], [-350, -518.2], ...(C.bend || [[-341.2, -512.7], [-341.75, -496.8]]), pt(61, FO + 0.1), pt(61, 20), pt(40, 34), [-372, -517], [-366.5, -524.5]], 0.02, 0x9cba60);
   }
   {
     // plain white wall, grey clapboard house with the blue two-tier roof

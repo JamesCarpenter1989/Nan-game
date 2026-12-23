@@ -264,7 +264,7 @@ export function build(W) {
     K.box(M.plaster, 4.6, 0.9, 0.12, 0, 0, -1.6, { P: pv.Pm, c: 0xf2efe6 }); B.gable(M4(0, 2.3, 0, 0, pv.Pm), 4.8, 3.6, 1.3, 0.6, M.tile, 0xd8b4a8, M.teak, 0x8a4a38, { barge: 0x7a3a2c });
     B.house({ x: -270.5, z: -845.4, ry: FN, w: 13, d: 11, fl: 2, gh: 3.2, fh: 3.1, c: 0xf6f0c4, front: { g: ['shutter', 'shutter', 'door', 'shutter'], u: ['shutter', 'shutter', 'shutter', 'shutter'] }, roof: { k: 'gableF', m: 'tile', c: 0xffffff, h: 3, ov: 0.9, barge: 0x8a4a38 }, hood: true });
     for (const [x, z, hh] of [[-284.6, -850.6, 6.5], [-285.6, -848.2, 7.2], [-284.4, -845.6, 6], [-276, -851.6, 6.8], [-262.5, -851.4, 7]]) P.palm(x, z, hh, { areca: true, nocol: true });
-    K.setFar(true); for (const [x, z, s] of [[-268, -832, 1.4], [-262, -822, 1.5], [-270, -818, 1.2], [-258, -806, 1.3], [-256, -840, 1.4]]) P.tree(x, z, s, { far: true, nocol: true }); K.setFar(false);
+    K.setFar(true); for (const [x, z, s] of [[-268, -832, 1.4], [-270, -818, 1.2], [-258, -806, 1.3]]) P.tree(x, z, s, { far: true, nocol: true });   // (two more used to stand inside Wat Suan Hom's compound, by the chedi and in its tree row) K.setFar(false);
   }
 
   /* =====================================================================

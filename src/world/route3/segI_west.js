@@ -6,8 +6,9 @@ const PI = Math.PI;
 
 export function buildWest(E) {
   const { W, K, M, CUT, FA, B, P, col, rnd, pick, R, PH, IM, IL, U, T, L, fr, frZ, plot, sideM, poly, lightSpot, sOfZ, ES, V, XR, xrow } = E;
-  const pt = (z, off, y = 0) => { const a = PH.at(sOfZ(z), -ES * off); return V(a.x, y, a.z); }; // point west of the centreline
-  const pe = (z, off, y = 0) => { const a = PH.at(sOfZ(z), ES * off); return V(a.x, y, a.z); };
+  const atZ = (z, off = 0) => { const sv = sOfZ(z); return PH.at(sv, PH.re ? PH.re(sv, off) : off); };   // surveyed offset -> today's cross-section
+  const pt = (z, off, y = 0) => { const a = atZ(z, -ES * off); return V(a.x, y, a.z); }; // point west of the centreline
+  const pe = (z, off, y = 0) => { const a = atZ(z, ES * off); return V(a.x, y, a.z); };
   const wallRun = (p, q, h, c, mat = M.plaster, th = 0.18, g = 0.4) => { const Lr = Math.hypot(q.x - p.x, q.z - p.z), ry = Math.atan2(q.x - p.x, q.z - p.z); K.wall(mat, th, h, Lr, (p.x + q.x) / 2, 0, (p.z + q.z) / 2, { ry, c, g }); col((p.x + q.x) / 2, (p.z + q.z) / 2, Math.max(0.3, th), Lr, ry); return ry; };
 
   /* --- W1: long single-storey shop under a red tiled roof (noodles / grilled chicken), tin awning, tree at the north end --- */
@@ -214,13 +215,13 @@ export function buildWest(E) {
 
   /* ---------- poles and the heavy cable bundles ---------- */
   {
-    const mk = (z, off, side, o = {}) => { const a = PH.at(sOfZ(z), ES * side * off); return P.pole(a.x, a.z, a.ry, o); };
+    const mk = (z, off, side, o = {}) => { const a = atZ(z, ES * side * off); return P.pole(a.x, a.z, a.ry, o); };
     const west = [mk(-493.2, 5.4, -1, { h: 9.6 }), mk(-515, 5.9, -1, { lamp: 1 }), mk(-549, 6.4, -1, { lamp: 1 }), mk(-571, 5.5, -1, { lamp: 1 }), mk(-599, 5.6, -1, { lamp: 1 }), mk(-612, 5.6, -1, {})];
     P.stringLine(west);
     const east = [mk(-372, 5.6, 1, { h: 9 }), mk(-402.5, 5.6, 1, { h: 9, lamp: -1 }), mk(-427, 5.6, 1, { h: 9 }), mk(-461, 5.8, 1, { h: 9, lamp: -1 }), mk(-497, 5.5, 1, { h: 9 }), mk(-521, 6.2, 1, { h: 9, lamp: -1 }), mk(-576, 6.0, 1, { h: 9 }), mk(-610.5, 6.4, 1, { h: 9, lamp: -1 })];
     P.stringLine(east, { tele: 3 });
     // extra telecom bundles on the west run (the real street carries dozens of lines)
-    const all = []; for (let z = -369; z > -480; z -= 31) all.push({ x: PH.at(sOfZ(z), -ES * 5.1).x, z: PH.at(sOfZ(z), -ES * 5.1).z }); for (const p of west) all.push(p);
+    const all = []; for (let z = -369; z > -480; z -= 31) all.push({ x: atZ(z, -ES * 5.1).x, z: atZ(z, -ES * 5.1).z }); for (const p of west) all.push(p);
     K.nc(() => { for (let i = 0; i < all.length - 1; i++) for (let k = 0; k < 5; k++) K.cable(M.wire, V(all[i].x + 0.15, 6.3 + k * 0.22, all[i].z), V(all[i + 1].x + 0.15, 6.3 + k * 0.22, all[i + 1].z), 0.6 + k * 0.12 + rnd(0, 0.2), 0.03, 6); });
   }
   // parked vehicles along the kerb

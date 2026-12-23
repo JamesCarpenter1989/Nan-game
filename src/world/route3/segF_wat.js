@@ -7,7 +7,7 @@ const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function buildWat(W, T, H) {
   const { K, M, FA, CUT, B, P, col, rnd, R } = W, { FM, FL, U } = T, IL = W.roads.IL;
   const { frame, L, quad3, panel, post, cellRoof, poly, blockWall, ilS, XZ, sheet } = H;
-  const GOLD = 0xd9a640, WH = 0xf4f1e8, MAROON = 0x5e2c30, TEAK = 0xf4c690, DARK = 0x4a3e34;
+  const GOLD = 0xd9a640, WH = 0xf4f1e8, MAROON = 0x5e2c30, DARK = 0x4a3e34;
 
   /* ---------- ground ---------- */
   poly(M.ground, [XZ(-262, -851.6), XZ(-218.2, -853.4), XZ(-217.6, -836.6), XZ(-217.6, -821.5), XZ(-262, -819)], 0.012, 0xcdbf9e);       // sandy compound
@@ -24,7 +24,7 @@ export function buildWat(W, T, H) {
   W.ribbon(M.conc, IL, ilS(-218), sB, 3.3, 4.7, 0.03, { v: 5, step: 2, c: 0xcfc8b8 });
   // chained bollards round the lawn
   const bollards = (pts) => { for (let i = 0; i < pts.length; i++) { const p = pts[i]; K.nc(() => { K.cyl(M.metal, 0.05, 0.06, 0.85, p.x, 0, p.z, { n: 6, c: 0xb8bcc0 }); K.sph(M.metal, 0.075, p.x, 0.88, p.z, { n: 6, m: 4, c: 0xc8ccd0 }); }); if (i) { const q = pts[i - 1]; K.quad(FM, Math.hypot(p.x - q.x, p.z - q.z), 0.42, (p.x + q.x) / 2, 0.58, (p.z + q.z) / 2, { ry: Math.atan2(p.x - q.x, p.z - q.z) - PI / 2, uv: U.chain }); } } };
-  { const a = []; for (let s = ilS(-214.5); s <= sB - 0.5; s += 2.3) { const q = IL.at(s, 4.95); a.push(XZ(q.x, q.z)); } bollards(a); const b = []; for (let x = -193.5; x >= -214.6; x -= 2.34) b.push(XZ(x, -831.75 - (x + 193.5) * -0.012)); bollards(b); col(-204, -831.8, 21, 0.3, 0); }
+  { const a = []; for (let s = ilS(-214.5); s <= sB - 0.5; s += 2.3) { const q = IL.at(s, 4.95); a.push(XZ(q.x, q.z)); } bollards(a); const b = []; for (let x = -198.18; x >= -214.6; x -= 2.34) b.push(XZ(x, -831.75 - (x + 193.5) * -0.012)); bollards(b); col(-206.3, -831.8, 16.4, 0.3, 0); }   // starts at the lawn's tip (the first two posts and their chain used to stand out in the lane)
 
   /* ---------- racing-boat shed along the lane ---------- */
   {
@@ -62,16 +62,23 @@ export function buildWat(W, T, H) {
   {
     const x = -234.6, z = -848.9, a = frame(x, z, 0);
     for (const sx of [-1.7, 1.7]) for (const sz of [-2.7, 0, 2.7]) K.box(M.plaster, 0.36, 2.5, 0.36, sx, 0, sz, { P: a.Pm, c: WH, r: 0.05 });
-    K.box(M.teak, 4.6, 0.25, 6.8, 0, 2.4, 0, { P: a.Pm, c: 0x8a5a34 });
-    K.box(M.teak, 4.1, 2.9, 6.3, 0, 2.65, 0, { P: a.Pm, c: TEAK }); for (const s of [-1, 1]) K.quad(M.fac, 0.9, 1.3, s * 1.0, 4.0, -3.17, { P: a.Pm, ry: PI, uv: FA.shutter, c: 0xd8a070 });
-    B.hip(M4(0, 5.55, 0, 0, a.Pm), 4.1, 6.3, 1.0, 1.25, M.tile, 0x8f857a);
-    K.box(M.teak, 2.9, 1.5, 4.4, 0, 6.2, 0, { P: a.Pm, c: TEAK });
-    B.gable(M4(0, 7.7, 0, PI / 2, a.Pm), 4.4, 2.9, 1.9, 0.75, M.tile, 0x8f857a, M.teak, TEAK, { barge: 0x8a5a34, bargeW: 0.26, ovx: 0.5 });
-    B.gable(M4(0, 8.75, 0, PI / 2, a.Pm), 2.9, 2.2, 1.9, 0.5, M.tile, 0x857b70, M.teak, TEAK, { barge: 0x8a5a34, bargeW: 0.24, ovx: 0.45 });
-    for (const s of [-1, 1]) K.cone(M.teak, 0.07, 0.9, 0, 10.6, s * 1.95, { P: a.Pm, n: 5, rx: s * 0.5, c: 0x8a5a34 });
-    for (const sx of [-1, 1]) for (const sz of [-2.6, 2.6]) K.nc(() => K.box(M.paint, 0.08, 1.2, 0.08, sx * 2.35, 4.5, sz, { P: a.Pm, c: 0xb8362a, rz: -sx * 0.6 }));
+    // golden teak (oiled boards, as in Street View): a light honey colour the weathered-teak texture cannot reach, so the
+    // boards are painted and the plank joints laid on as thin shadow lines
+    const HONEY = 0xc9955a, JOINT = 0x9a6a38, TRIM = 0x9a5f2c, SHINGLE = 0x6e645c;
+    const planks = (w, h, d, y0) => K.nc(() => { for (let y = y0 + 0.22; y < y0 + h - 0.05; y += 0.22) K.box(M.paint, w + 0.03, 0.02, d + 0.03, 0, y, 0, { P: a.Pm, c: JOINT }); });
+    K.box(M.teak, 4.6, 0.25, 6.8, 0, 2.4, 0, { P: a.Pm, c: 0xc89a5c });
+    K.box(M.paint, 4.1, 2.9, 6.3, 0, 2.65, 0, { P: a.Pm, c: HONEY }); planks(4.1, 2.9, 6.3, 2.65);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.nc(() => K.box(M.paint, 0.16, 2.9, 0.16, sx * 2.03, 2.65, sz * 3.13, { P: a.Pm, c: TRIM }));   // corner posts
+    for (const s of [-1, 1]) K.quad(M.fac, 0.9, 1.3, s * 1.0, 4.0, -3.17, { P: a.Pm, ry: PI, uv: FA.shutter, c: 0xf0c890 });
+    B.hip(M4(0, 5.55, 0, 0, a.Pm), 4.1, 6.3, 1.0, 1.25, M.tile, SHINGLE);
+    K.box(M.paint, 2.9, 1.5, 4.4, 0, 6.2, 0, { P: a.Pm, c: HONEY }); planks(2.9, 1.5, 4.4, 6.2);
+    { const P1 = M4(0, 7.7, 0, PI / 2, a.Pm), P2 = M4(0, 8.75, 0, PI / 2, a.Pm);
+      B.gable(P1, 4.4, 2.9, 1.9, 0.75, M.tile, SHINGLE, M.paint, HONEY, { barge: TRIM, bargeW: 0.26, ovx: 0.5 }); cellRoof(P1, 4.4, 2.9, 1.9, 0.78, 'shingle');
+      B.gable(P2, 2.9, 2.2, 1.9, 0.5, M.tile, SHINGLE, M.paint, HONEY, { barge: TRIM, bargeW: 0.24, ovx: 0.45 }); cellRoof(P2, 2.9, 2.2, 1.9, 0.53, 'shingle'); }
+    for (const s of [-1, 1]) K.cone(M.paint, 0.07, 0.9, 0, 10.6, s * 1.95, { P: a.Pm, n: 5, rx: s * 0.5, c: 0xa9692f });
+    for (const sx of [-1, 1]) for (const sz of [-2.6, 2.6]) K.nc(() => K.box(M.paint, 0.08, 1.2, 0.08, sx * 2.35, 4.5, sz, { P: a.Pm, c: 0xb5622c, rz: -sx * 0.6 }));
     // timber stair on the west side
-    for (let i = 0; i < 8; i++) K.nc(() => K.box(M.teak, 1.1, 0.07, 0.3, -2.6 - i * 0.3, 2.3 - i * 0.3, 1.8, { P: a.Pm, c: 0xb8824a }));
+    for (let i = 0; i < 8; i++) K.nc(() => K.box(M.paint, 1.1, 0.07, 0.3, -2.6 - i * 0.3, 2.3 - i * 0.3, 1.8, { P: a.Pm, c: 0xc8743a }));
     col(x, z, 4.2, 6.4, 0);
   }
 

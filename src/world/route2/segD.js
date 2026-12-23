@@ -19,7 +19,7 @@ export function build(W) {
   const T = (x, z) => ({ x: x + shear(z), z });                       // real -> game
   const mk = (a, side) => { a.face = Math.atan2(-side * a.nx, -side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); return a; };
   // Mahawong: z on the centreline, distance from it, side +1 = west, -1 = east
-  const mwAt = (z, dist, side) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).z < z) lo = m; else hi = m; } return mk(MW.at(lo, side * dist), side); };
+  const mwAt = (z, dist, side) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).z < z) lo = m; else hi = m; } return mk(MW.at(lo, MW.re ? MW.re(lo, side * dist) : side * dist), side); };   // MW.re: surveyed distance -> today's cross-section (the road narrows north of z -675)
   // hotel lane: x on the centreline, side +1 = south, -1 = north
   const hlAt = (x, dist, side) => { let lo = 0, hi = HL.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (HL.at(m).x < x) lo = m; else hi = m; } return mk(HL.at(lo, side * dist), side); };
   // free-standing frame at a real position, facing a compass bearing (degrees)
@@ -32,6 +32,8 @@ export function build(W) {
     const sc = mat.userData.s || 1, pp = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < pp.count; i++) uv.setXY(i, pp.getX(i) / sc, pp.getZ(i) / sc); g.translate(0, y, 0); K.nc(() => K.add(g, mat, null, c));
   };
   const clap = (a, w, d, y0, h, c) => K.nc(() => { for (let y = y0 + 0.28; y < y0 + h - 0.05; y += 0.28) K.box(M.paint, w + 0.035, 0.03, d + 0.035, 0, y, 0, { P: a.Pm, c }); });
+  // a fence run that follows Mahawong's curve (several short pieces instead of one chord cutting into the narrow road)
+  const alongMW = (fn, z0, z1, dist, side, o) => { const n = Math.max(1, Math.ceil(Math.abs(z1 - z0) / 6)); for (let i = 0; i < n; i++) fn(mwAt(z0 + (z1 - z0) * i / n, dist, side), mwAt(z0 + (z1 - z0) * (i + 1) / n, dist, side), o); };
   const freeBox = (a, w, d) => W.free({ x: a.x, z: a.z, hw: w / 2, hd: d / 2, ry: a.face }, 0.2, 0);
 
   /* ---------- fences and walls (world-space runs) ---------- */
@@ -142,7 +144,7 @@ export function build(W) {
   }
   // --- dry lot behind barbed wire, bananas; green long building and a blue-roofed house far back
   {
-    wire(mwAt(-665, 6.3, 1), mwAt(-688.5, 6.3, 1), { h: 1.25 }); wire(mwAt(-665, 6.3, 1), T(-452, -661.5), { h: 1.25, wood: true, pc: 0x7a6650 });
+    alongMW((p, q, o) => wire(p, q, o), -665, -688.5, 6.3, 1, { h: 1.25 }); wire(mwAt(-665, 6.3, 1), T(-452, -661.5), { h: 1.25, wood: true, pc: 0x7a6650 });
     bananas([[-452, -672], [-455, -679], [-460, -684], [-463, -672], [-458, -690]]);
     for (let i = 0; i < 14; i++) { const p = T(rnd(-472, -449), rnd(-688, -664)); P.bush(p.x, p.z, rnd(1.2, 2.4), rnd(0.8, 1.8), pick(['bush', 'grass', 'fern']), pick([0xa8b860, 0xc0b870, 0x98b058])); }
     far(() => {
@@ -154,7 +156,7 @@ export function build(W) {
   // --- tan slot-block wall, the mint-green house with its balcony porch, sandy yard, terracotta carport row
   {
     const TAN = 0xe9d2ac;
-    ventWall(mwAt(-689.5, 6.3, 1), mwAt(-709.5, 6.3, 1), { cell: 'slotWall', h: 1.5, base: 0.25, c: TAN, tint: TAN, mid: 3.3 }); blockWall(mwAt(-689.5, 6.3, 1), T(-466, -688.6), 1.5, TAN);
+    alongMW(ventWall, -689.5, -709.5, 6.3, 1, { cell: 'slotWall', h: 1.5, base: 0.25, c: TAN, tint: TAN, mid: 3.3 }); blockWall(mwAt(-689.5, 6.3, 1), T(-466, -688.6), 1.5, TAN);
     const a = frame(-469.5, -700.5, 90), w = 12, d = 10, fz = d / 2, MG = 0xaee0c4, BR = 0xb5644a;
     B.house({ x: a.x, z: a.z, ry: a.face, w, d, fl: 2, gh: 3.1, fh: 3.1, c: 0xe9e2d2, c2: MG, trim: 0xf6f4ee, hood: true, upWin: ['glass', 'glass', 'shutter'], front: { g: ['glassFront', 'door', 'glass', null], u: ['glass', 'glass', null, 'glass'] }, roof: { k: 'hip', m: 'tile', c: 0x5e4034, h: 2.0, ov: 1.0 } });
     clap(a, w, d, 3.1, 3.1, 0x8fc4a6);
@@ -164,7 +166,7 @@ export function build(W) {
     // flat-roofed porch on the south end (local -x) carrying the white balustraded balcony
     K.box(M.conc, 3.6, 0.2, 3.2, -4.2, 2.95, fz + 1.6, { P: a.Pm, c: 0xe9e4d8 }); for (const lx of [-5.8, -2.6]) K.box(M.brick, 0.4, 2.95, 0.4, lx, 0, fz + 3.0, { P: a.Pm });
     K.quad(M.cut, 3.6, 0.95, -4.2, 3.65, fz + 3.15, { P: a.Pm, uv: CUT.rail, c: 0xf6f4ee }); for (const s of [-1, 1]) K.quad(M.cut, 3.1, 0.95, -4.2 + s * 1.8, 3.65, fz + 1.6, { P: a.Pm, ry: PI / 2, uv: CUT.rail, c: 0xf6f4ee });
-    poly(M.ground, [mwAt(-689.5, 6.5, 1), mwAt(-716, 6.3, 1), T(-476, -718), T(-476, -689)], 0.011, 0xd9c9a2);
+    poly(M.ground, [mwAt(-689.5, 6.5, 1), mwAt(-696, 6.4, 1), mwAt(-703, 6.4, 1), mwAt(-710, 6.3, 1), mwAt(-716, 6.3, 1), T(-476, -718), T(-476, -689)], 0.011, 0xd9c9a2);
     { const p = L(a, 2.5, fz + 4.2); K.nc(() => { K.box(M.fabric, 4.6, 0.5, 1.9, p.x, 1.5, p.z, { ry: a.face + 0.25, c: 0xf2f0ea, r: 0.2 }); for (const s of [-2, 2]) K.box(M.metal, 0.05, 1.5, 0.05, p.x + Math.cos(a.face + 0.25) * s, 0, p.z - Math.sin(a.face + 0.25) * s, { c: 0x9a9c9e }); }); P.potRow(L(a, -6, fz + 4).x, L(a, -6, fz + 4).z, L(a, -2, fz + 4.2).x, L(a, -2, fz + 4.2).z, 6, 1.2); }
     { const p = T(-461.5, -692.5); P.tree(p.x, p.z, 1.15, { c: 0x5f9244 }); }
     // terracotta-roofed carport row along the north of the yard
@@ -260,7 +262,7 @@ export function build(W) {
   // --- grey modern house behind its grey slot-block wall, mango tree and white car; white house on the lane corner
   {
     const GW = 0xc3cad0, BG = 0x8ea0b6;
-    ventWall(mwAt(-694.5, 6.3, -1), mwAt(-706.5, 6.3, -1), { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3 }); ventWall(mwAt(-709.6, 6.3, -1), mwAt(-719.6, 6.3, -1), { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3.3 });
+    alongMW(ventWall, -694.5, -706.5, 6.3, -1, { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3 }); alongMW(ventWall, -709.6, -719.6, 6.3, -1, { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3.3 });
     blockWall(mwAt(-694.5, 6.3, -1), T(-431, -693.4), 1.45, GW);
     { const p = mwAt(-714, 7.0, -1); K.nc(() => K.box(M.leaf, 9, 0.55, 0.6, p.x, 1.05, p.z, { ry: p.face, c: 0x86b04a, r: 0.2 })); } // hedge along the wall (it used to be turned 90 degrees and stuck out across the road)
     const a = frame(-437, -700.6, 268), w = 11.5, d = 12, fz = d / 2;

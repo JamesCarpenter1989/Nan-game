@@ -18,11 +18,21 @@ export function build(W) {
   const sOfZ = (z) => { let lo = 0, hi = PH.len; for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (PH.at(m).z > z) lo = m; else hi = m; } return lo; };
   const ES = PH.at(sOfZ(-500), 1).x > PH.at(sOfZ(-500), 0).x ? 1 : -1;
   // frame on the building line: side +1 = east, -1 = west; local +z points at the road; local x = sx * metres south
-  const fr = (s, off, side) => { const a = PH.at(s, ES * side * off); a.face = Math.atan2(-ES * side * a.nx, -ES * side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); a.sx = side > 0 ? 1 : -1; a.side = side; a.off = off; return a; };
+  // distances from the centre line are the surveyed ones for the old 9 m + 3.3 m pavements; PH.re() moves them to today's cross-section
+  const at = (s, off = 0) => PH.at(s, PH.re ? PH.re(s, off) : off);
+  const fr = (s, off, side) => { const a = at(s, ES * side * off); a.face = Math.atan2(-ES * side * a.nx, -ES * side * a.nz); a.Pm = M4(a.x, 0, a.z, a.face); a.sx = side > 0 ? 1 : -1; a.side = side; a.off = off; return a; };
   const frZ = (z, off, side) => fr(sOfZ(z), off, side);
   // plot from the two front corners (game coords, north then south) at a given distance from the centreline
   const plot = (side, p0, p1, off) => { const s0 = PH.near(p0[0], p0[1]).s, s1 = PH.near(p1[0], p1[1]).s, a = fr((s0 + s1) / 2, off, side); a.w = Math.abs(s1 - s0); return a; };
-  const L = (a, u, lz, y = 0) => V(a.sx * u, y, lz).applyMatrix4(a.Pm);
+  // local point in a frame. Things set out in front of a building line (scooters, parked cars, sign posts, stalls) were measured
+  // from the old cross-section too: keep them on the pavement / at the kerb they stood at instead of carrying them out into the road.
+  const L = (a, u, lz, y = 0) => {
+    if (PH.re && a.off != null && a.s != null && lz > 0.25) {
+      const f = Math.abs(PH.re(a.s, ES * a.side * a.off)), D = a.off - f, o = a.off - lz;   // D: how far this frontage came forward
+      if (D > 1e-3) lz = Math.max(0.25, f - (o >= 7.94 ? o - D : o > 4.5 ? Math.max(o - D, Math.min(o, 4.8)) : o));
+    }
+    return V(a.sx * u, y, lz).applyMatrix4(a.Pm);
+  };
   const sideM = (a, us, lz = 0, out = 0.03) => M4(a.sx * us * (a.w / 2 + out), 0, lz, a.sx * us * PI / 2, a.Pm); // frame on the north (us -1) / south (us +1) wall; x' = (sx*us) * depth from front
   const poly = (mat, pts, y, c) => {
     let ar = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; ar += p.x * -q.z - q.x * -p.z; } if (ar < 0) pts = pts.slice().reverse();
@@ -63,8 +73,10 @@ export function build(W) {
   /* =====================================================================
      THE CROSS STREET at z -531 (traffic lights). Not in W.ROADS, so it is drawn here.
      ===================================================================== */
-  const JC = PH.at(sOfZ(-531)), ux = 0.936, uz = 0.352;
+  // (street.js now owns it as W.roads.XS, a normal road: flush with Phakong's dropped kerbs. The fallback draws the old stand-alone strip.)
+  const ux = 0.936, uz = 0.352, JC = W.roads.XS ? W.roads.XS.jc : PH.at(sOfZ(-531));
   const XR = W.roads.XS || W.makeRoad('phakong-cross', 9, 2.6, [[JC.x - ux * 78, JC.z - uz * 78], [JC.x, JC.z], [JC.x + ux * 78, JC.z + uz * 78]]);
+  const zebra = (road, s, hw, y) => { for (let o = -hw + 0.3; o < hw - 0.5; o += 1.1) W.ribbon(M.mark, road, s - 1.5, s + 1.5, o, o + 0.55, y, { metric: 1.6, v: 1.6, step: 3, c: 0xf2efe6 }); };
   const sJ = XR.near(JC.x, JC.z).s, XN = XR.at(sJ + 30, 1).z < XR.at(sJ + 30, 0).z ? 1 : -1; // XN: offset sign of the north side
   env.XR = XR; env.sJ = sJ; env.XN = XN;
   if (!W.roads.XS) {
@@ -81,14 +93,14 @@ export function build(W) {
       W.ribbon(M.mark, XR, 0, XR.len, sd * 4.0, sd * 4.14, 0.045, { metric: 1.6, v: 1.6, step: 2, c: 0xf0ede4, skip: (x, z) => PH.near(x, z).d < 9 });
     }
     W.ribbon(M.mark, XR, 0, XR.len, -0.07, 0.07, 0.045, { metric: 1.6, v: 1.6, step: 2, c: 0xe8b020, skip: (x, z, s) => PH.near(x, z).d < 12 || (s % 8) > 4 });
-    // zebra crossings on the four arms + stop lines
-    const zebra = (road, s, hw, y) => { for (let o = -hw + 0.3; o < hw - 0.5; o += 1.1) W.ribbon(M.mark, road, s - 1.5, s + 1.5, o, o + 0.55, y, { metric: 1.6, v: 1.6, step: 3, c: 0xf2efe6 }); };
     const sP = PH.near(JC.x, JC.z).s; zebra(PH, sP - 10.5, 4.4, 0.036); zebra(PH, sP + 10.5, 4.4, 0.036); zebra(XR, sJ - 11.5, 4.4, 0.047); zebra(XR, sJ + 11.5, 4.4, 0.047);
+  } else { // zebra crossings on the four arms (the road itself, its kerbs, pavements and lines come from street.js)
+    const sP = PH.near(JC.x, JC.z).s; zebra(PH, sP - 9.2, 4.4, 0.036); zebra(PH, sP + 9.2, 4.4, 0.036); zebra(XR, sJ - 9.4, 4.4, 0.02); zebra(XR, sJ + 9.4, 4.4, 0.02);
   }
   // keep generic filler off the cross street
   for (let s = 0; s < XR.len; s += 9) { const p = XR.at(s); if (PH.near(p.x, p.z).d > 9) W.zones.push({ x: p.x, z: p.z, hw: 5, hd: 7.2, ry: p.ry }); }
   // traffic lights at the four corners
-  for (const [ds, dn, face] of [[-6.4, 6.6, 0], [6.4, -6.6, PI], [-6.6, -6.4, PI / 2], [6.6, 6.4, -PI / 2]]) { const p = XR.at(sJ + ds, dn); P.trafficLight(p.x, p.z, XR.at(sJ).ry + face, face === 0 || face === PI ? 2 : 0); }
+  for (const [ds, dn, face] of [[-5.6, 5.9, 0], [5.6, -5.9, PI], [-5.9, -5.6, PI / 2], [5.9, 5.6, -PI / 2]]) { const p = XR.at(sJ + ds, dn); P.trafficLight(p.x, p.z, XR.at(sJ).ry + face, face === 0 || face === PI ? 2 : 0); }
 
   /* shophouse rows down the cross street (generic 3-storey rows as seen in Street View; exact units not surveyed) */
   const xrow = (arm, north, s0, s1, list) => {
