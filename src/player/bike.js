@@ -44,6 +44,16 @@ export function createBike(ctx) {
   const phys = createPhysics(state);
   const engine = createEngineSound();
   let time = 0, pitch = 0, bob = 0, bobV = 0, envMode = 0;
+  // terrain: the two wheels sit on ctx.heightAt, which gives the bike its height and its nose-up / nose-down slope
+  const ground = { y: 0, slope: 0, pitch: 0 };
+  const WB = Math.abs(DIM.zF - DIM.zR) || 1.3;
+  function feel(dt) {
+    const hAt = ctx.heightAt; if (!hAt) { ground.y = ground.slope = ground.pitch = 0; return; }
+    const fx = -Math.sin(state.heading), fz = -Math.cos(state.heading);
+    const hF = hAt(state.x - fx * DIM.zF, state.z - fz * DIM.zF), hR = hAt(state.x - fx * DIM.zR, state.z - fz * DIM.zR);
+    ground.y = (hF + hR) / 2; ground.slope = (hF - hR) / WB;
+    const a = Math.atan(ground.slope); ground.pitch = dt > 0 ? ground.pitch + (a - ground.pitch) * (1 - Math.exp(-dt * 12)) : a;
+  }
 
   function syncEnv() {
     // Chrome and gloss black need something to reflect: use the scene's environment when env.js provides one.
@@ -59,8 +69,9 @@ export function createBike(ctx) {
     syncEnv();
     time += dt;
     const v = state.speed;
-    group.position.set(state.x, 0, state.z);
-    group.rotation.set(0, state.heading, -state.lean);
+    feel(dt);
+    group.position.set(state.x, ground.y, state.z);
+    group.rotation.set(ground.pitch, state.heading, -state.lean);
     qSteer.setFromAxisAngle(Y, -state.steer);
     steerG.quaternion.copy(qRake).multiply(qSteer);
     wheelF.rotation.x -= v * dt / DIM.rF; wheelR.rotation.x -= v * dt / DIM.rR;
@@ -83,6 +94,8 @@ export function createBike(ctx) {
     if (dt > 0) {
       const n = dt > 0.021 ? 2 : 1;
       for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE_INPUT, bounds, ctx.colliders);
+      // hills: a little slower going up, a little faster coming down (never enough to roll away from a standstill)
+      if (state.speed > 0.4 && ground.slope) state.speed = Math.max(0.4, Math.min(TUNE.topSpeed * 1.06, state.speed - 9.81 * 0.55 * ground.slope * dt));
       engine.update(dt, state.speed, phys.thr);
     }
     sync(dt);

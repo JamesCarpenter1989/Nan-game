@@ -10,6 +10,7 @@ import { buildPlaces } from './places.js';
 import { addVehicles } from './vehicles.js';
 import { addObjects } from './objects.js';
 import { SEGMENTS } from './route2/index.js';
+import { makeTerrain, heightAt } from './terrain.js';
 
 const PI = Math.PI;
 
@@ -27,7 +28,7 @@ function makeRoad(name, w, pw, p) {
     pts[i].tx = (b.x - a.x) / l; pts[i].tz = (b.z - a.z) / l;
   }
   const road = {
-    name, w, pw, pts, len: s,
+    name, w, pw, pts, len: s, ctrl: p,
     // point at distance s along the centreline, offset sideways (off > 0 = right of travel)
     at(sv, off = 0) {
       sv = Math.max(0, Math.min(s - 1e-3, sv));
@@ -56,6 +57,20 @@ export function buildStreet(ctx) {
   const col = (x, z, w, d, ry = 0) => { const c = { x, z, hw: w / 2, hd: d / 2, ry }; ctx.colliders.push(c); cols.push(c); return c; };
   const W = { wear: WR, ctx, K, M, CUT, FA, SG, DC, PAL, R, rnd, pick, col, spots: [], zones, zone(x0, z0, x1, z1) { zones.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: Math.abs(x1 - x0) / 2, hd: Math.abs(z1 - z0) / 2, ry: 0 }); } };
   const B = W.B = makeBuildings(W), P = W.P = makeProps(W); W.spill = P.spill; addVehicles(W); addObjects(W);
+  // Everything a prop or building helper adds settles on the terrain as one piece, at the helper's own x,z
+  // (first two numbers, an {x, z} object, or - for parts built in a frame - the frame's origin).
+  for (const [obj, skip] of [[P, ['halo', 'grassLine', 'leafStrip', 'lampBox', 'lampBall', 'lampEll', 'stringLine', 'drop', 'pool', 'spill']], [B, ['roofUV']]]) for (const k of Object.keys(obj)) {
+    const f = obj[k]; if (typeof f !== 'function' || skip.includes(k)) continue;
+    obj[k] = function (a, b) {
+      let an = null;
+      if (typeof a === 'number' && typeof b === 'number') an = [a, b];
+      else if (a && a.isMatrix4) { if (!K.anchor) an = [a.elements[12], a.elements[14]]; }
+      else if (a && typeof a === 'object' && typeof a.x === 'number' && typeof a.z === 'number') an = [a.x, a.z];
+      if (!an) return f.apply(this, arguments);
+      const o = K.anchor; K.anchor = an; try { return f.apply(this, arguments); } finally { K.anchor = o; }
+    };
+  }
+  W.spill = P.spill;
 
   /* ---------------- roads ---------------- */
   const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [4, -385], [11, -436], [74, -611], [136, -770], [166, -838]]); // north of the junction: OSM (route 3)
@@ -67,14 +82,37 @@ export function buildStreet(ctx) {
   // route 3 lane: from segment E's cross road east past Inlamai to Phakong (OSM)
   const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-216, -855], [-210, -852], [-192, -823], [-91, -810], [-39, -809], [34, -817], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
+  // the crossroads on Mahawong just north of the old city wall, at (-381,-595): its west and east arms are short
+  // side-street stubs (their concrete is laid by route2/segC_mw.js). Being roads, they open the kerbs and
+  // pavements of Mahawong and break its lines across the junction.
+  const sX = MW.near(-358, -535).s;
+  const arm = (name, u, sd, w, len) => { const a = MW.at(sX - u, sd * MW.w / 2), b = MW.at(sX - u, sd * (MW.w / 2 + len)); const r = makeRoad(name, w, 0, [[a.x, a.z], [b.x, b.z]]); r.noPave = r.noPaint = true; return r; };
+  const CW = arm('mw-cross-west', 63.6, 1, 8, 31.6), CE = arm('mw-cross-east', 69.8, -1, 6.4, 35.6);
+  // ...and Mahawong's south mouth is flared on its east side (no raised pavement in front of the corner block), so
+  // traffic heading south has a full lane between the traffic island and the buildings
+  const flare = (r, sd, s) => r === MW && sd < 0 && s > sX - 66.5 && s < sX - 43;
   // per-road options: noPave = no pavement/kerbs, noPaint = no markings, single = one yellow centre line, conc = concrete surface
   MT.noPave = true; MT.single = true; IL.noPave = true; IL.single = true; HL.noPave = HL.noPaint = HL.conc = true;
-  const ROADS = [PH, MW, MP, RM, MT, HL, IL]; W.roads = { PH, MW, MP, RM, MT, HL, IL }; W.ROADS = ROADS; W.makeRoad = makeRoad;
+  const ROADS = [PH, MW, MP, RM, MT, HL, IL, CW, CE]; W.roads = { PH, MW, MP, RM, MT, HL, IL, CW, CE }; W.ROADS = ROADS; W.makeRoad = makeRoad;
   W.pk = (z, off = 0) => PH.at(PH.near(-2, z).s, off);
   W.mw = (x, off = 0) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).x < x) lo = m; else hi = m; } return MW.at(lo, off); };
   W.mwNear = (x, z, off) => { const q = MW.near(x, z), a = MW.at(q.s, off), sg = Math.sign(off) || 1; a.face = Math.atan2(-sg * a.nx, -sg * a.nz); return a; };
   const sPH = (z) => PH.near(-2, z).s, sMW = (x) => W.mw(x).s;
   const JX = W.pk(-339.6).x, JZ = -339.6; // Phakong x Mahawong
+
+  /* ---------------- terrain ---------------- */
+  // The town is flat except for the river terrace the hotel sits on (surveyed in Street View, see
+  // nan/survey/hills.md): Mahawong climbs about 2.7 m between z -655 and -697 and reaches +3 m at the hotel-lane
+  // junction; the hotel lane, the laundry lanes and the Inlamai lane stay up on the terrace, and the Inlamai lane
+  // drops back down its last 80 m to Phakong. Profiles are [distance along the road, height].
+  const TOP = 3.0, TER = 2.4;
+  const T = W.T = makeTerrain();
+  T.profile(MW.ctrl, [[0, TOP], [14, 2.95], [26, 2.85], [34, 2.65], [42, 2.2], [50, 1.6], [58, 0.95], [66, 0.4], [74, 0.1], [82, 0], [MW.len, 0]]);
+  T.profile(HL.ctrl, [[0, TOP], [40, 2.85], [115, TER], [HL.len, TER]]);
+  T.profile(IL.ctrl, [[0, TER], [352, TER], [368, 2.1], [386, 1.4], [404, 0.65], [420, 0.18], [432, 0], [IL.len, 0]]);
+  for (const pts of [[[-384, -869.5], [-345, -863.5], [-300, -857.5], [-246, -858]], [[-304.5, -860.4], [-305.5, -908]], [[-292, -798.5], [-284.6, -786], [-284.6, -736]], [[-345, -864.6], [-344.6, -908]]]) T.profile(pts, [[0, TER], [1, TER]]); // segment E's lanes
+  T.profile(PH.ctrl, [[0, 0], [PH.len, 0]]);                             // Phakong runs along the foot of the terrace
+  T.bake(2); K.terrain = T; W.heightAt = ctx.heightAt = heightAt;
   const roadGap = (x, z, skip) => { let m = Infinity; for (const r of ROADS) { if (r === skip) continue; m = Math.min(m, r.near(x, z).d - r.w / 2); } return m; };
 
   function ribbon(mat, road, s0, s1, offA, offB, y, o = {}) {
@@ -95,22 +133,37 @@ export function buildStreet(ctx) {
   const DRIVES = [[-1, -306.2, -317.4], [-1, -269.2, -280.3], [-1, -167.6, -175], [1, -181.6, -187.6], [-1, -212.2, -215.6], [-1, -226.6, -229.6], [-1, -241.6, -245.2], [1, -218.6, -221.6]];
   const inDrive = (side, z) => DRIVES.some(([sd, a, b]) => sd === side && z < a && z > b);
 
-  K.flat(M.ground, -900, -1100, 900, 500, -0.05);
+  K.flat(M.ground, -900, -1100, 900, 500, -0.05, { mode: 'none' });   // flat base under everything
+  { // the same ground again as a grid over the part of town that is not flat, draped on the terrain
+    const b = T.bounds, w = b.maxX - b.minX, d = b.maxZ - b.minZ;
+    if (w > 0) {
+      const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 8), Math.ceil(d / 8)); g.rotateX(-PI / 2); g.translate((b.minX + b.maxX) / 2, -0.05, (b.minZ + b.maxZ) / 2);
+      const sc = M.ground.userData.s || 1, p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / sc, p.getZ(i) / sc);
+      K.add(g, M.ground, null, undefined, null, 'drape', 0.025);
+    }
+  }
   for (const r of ROADS) {
     const yR = r === PH ? 0.02 : 0.004, hw = r.w / 2, isPH = r === PH;
     ribbon(r.conc ? M.conc : M.asph, r, 0, r.len, -hw, hw, yR, { v: 12, step: 4, c: r.conc ? 0xcfc8ba : undefined });
     const skipP = (x, z) => ROADS.some((o) => o !== r && o.near(x, z).d < o.w / 2 + (isPH ? 0.35 : o === PH ? o.pw + 0.4 : 0.35));
     for (const sd of (r.noPave ? [] : [-1, 1])) {
-      ribbon(M.pave, r, 0, r.len, sd * (hw + 0.14), sd * (hw + 0.14 + r.pw), 0.095, { v: 3.3, step: 1, skip: skipP });
+      ribbon(M.pave, r, 0, r.len, sd * (hw + 0.14), sd * (hw + 0.14 + r.pw), 0.095, { v: 3.3, step: 1, skip: (x, z, s) => skipP(x, z) || flare(r, sd, s) });
+      if (r === MW && sd < 0) ribbon(M.asph, r, sX - 66.5, sX - 43, -(hw + r.pw + 0.2), -hw, yR, { v: 12, step: 2, metric: 4 });
       // kerbs: red/white near the junction, plain elsewhere
+      let shortTo = -1;
       for (let s = 0; s < r.len; s += 1) {
-        const m = r.at(s + 0.5, sd * (hw + 0.07)); if (skipP(m.x, m.z)) continue;
-        if (isPH && inDrive(sd, m.z)) continue;
-        if (m.x < -470 || m.x > 135 || m.z < -890 || m.z > -118) continue;
+        const m = r.at(s + 0.5, sd * (hw + 0.07)), gone = skipP(m.x, m.z) || flare(r, sd, s + 0.5) || (isPH && inDrive(sd, m.z)) || m.x < -470 || m.x > 135 || m.z < -890 || m.z > -118;
         const dj = Math.hypot(m.x - JX, m.z - JZ), painted = dj < 34 || (isPH && m.z > -208 && m.z < -150 && sd < 0);
         const longK = m.x < -150 || m.x > 110 || m.z < -420 || m.z > -140 ? 8 : 4;
-        if (!painted && (s % longK)) continue;
-        const len = painted ? 1 : longK, mm = painted ? m : r.at(s + longK / 2, sd * (hw + 0.07));
+        let len = 1;
+        if (!painted && s >= shortTo) {
+          if (s % longK) continue;
+          // a long stone only where its whole length is clear; next to a side road fall back to 1 m stones
+          let clear = !gone; for (let t = 0.5; clear && t < longK; t += 1) { const q = r.at(s + t, sd * (hw + 0.07)); if (skipP(q.x, q.z) || flare(r, sd, s + t)) clear = false; }
+          if (clear) len = longK; else shortTo = s + longK;
+        }
+        if (gone) continue;
+        const mm = len === 1 ? m : r.at(s + longK / 2, sd * (hw + 0.07));
         { // kerb stone with a rounded road-side nose
           const sh = new THREE.Shape(); [[-0.09, 0], [-0.09, 0.15], [0.03, 0.15], [0.065, 0.135], [0.085, 0.1], [0.09, 0]].forEach(([a, b], i) => i ? sh.lineTo(a, b) : sh.moveTo(a, b));
           const g = new THREE.ExtrudeGeometry(sh, { depth: len + 0.01, bevelEnabled: false }); g.translate(0, 0, -len / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getZ(i) / 2, (p.getX(i) + p.getY(i)) / 2);
@@ -282,7 +335,7 @@ export function buildStreet(ctx) {
       for (const s of W.spots) s._d = Math.hypot(s.x - cx, s.z - cz) * (s.pri ? 0.7 : 1);
       const best = W.spots.slice().sort((a, b) => a._d - b._d).slice(0, 4);
       for (const L of lights) if (L.spot && !best.includes(L.spot)) L.spot = null;
-      for (const s of best) if (!lights.some((L) => L.spot === s)) { const L = lights.find((q) => !q.spot); if (L) { L.spot = s; L.k = 0; L.l.position.set(s.x, s.y, s.z); L.l.color.set(s.c); L.l.distance = s.d; } }
+      for (const s of best) if (!lights.some((L) => L.spot === s)) { const L = lights.find((q) => !q.spot); if (L) { L.spot = s; L.k = 0; L.l.position.set(s.x, s.y + heightAt(s.x, s.z), s.z); L.l.color.set(s.c); L.l.distance = s.d; } }
     }
     for (const L of lights) {
       if (!L.spot) { L.l.intensity = 0; continue; }

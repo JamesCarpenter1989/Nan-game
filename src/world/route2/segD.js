@@ -74,7 +74,7 @@ export function build(W) {
     poly(M.ground, [e(-627, 4.5, 1), e(-640, 4.5, 1), e(-653, 4.5, 1), e(-662, 4.5, 1), e(-662, 11, 1), e(-648, 13, 1), e(-627, 11, 1)], 0.012, 0xcfa680);
     poly(M.ground, [T(-412, -612), T(-425, -640), T(-442, -648), T(-476, -650), T(-476, -600), T(-420, -598)], 0.009, 0x8fb45e);
     // dirt lane west past the food stall
-    poly(M.ground, [T(-425.5, -655), T(-429, -660.5), T(-446, -660), T(-476, -657.5), T(-476, -653.5), T(-446, -655.5)], 0.016, 0xc9b392);
+    poly(M.ground, [e(-655, 4.4, 1), e(-660.5, 4.4, 1), T(-446, -660), T(-476, -657.5), T(-476, -653.5), T(-446, -655.5)], 0.016, 0xc9b392); // starts at the kerb line, not in the carriageway
     // dry lots north of it, both sides
     poly(M.ground, [e(-663, 4.5, 1), e(-689, 4.5, 1), T(-476, -690), T(-476, -660)], 0.01, 0xb9ae72);
     poly(M.ground, [e(-673, 5.9, -1), e(-694, 5.9, -1), T(-415, -700), T(-405, -676)], 0.01, 0xa9ac68);
@@ -236,7 +236,7 @@ export function build(W) {
     { const p = L(a, 0, fz + 5); P.pool(p.x, p.z, 13, 0xeef4ff, 0.6); lightSpot(L(a, 2, fz + 4), 3.2, 0xf2f6ff, 40, 28, 1); }
     far(() => {
       const s = frame(-364, -646, 255); B.house({ x: s.x, z: s.z, ry: s.face, w: 14, d: 10, fl: 1, gh: 4.6, c: 0xc9c2b0, far: true, front: { g: ['roller', 'roller', 'roller'] }, roof: { k: 'gable', m: 'corr', c: 0x8f9498, h: 1.4, ov: 0.4 } });
-      for (const [x, z, s2] of [[-372, -662, 1.6], [-360, -630, 1.5], [-380, -618, 1.4], [-366, -612, 1.3], [-352, -650, 1.7], [-392, -684, 1.6], [-378, -678, 1.4]]) { const p = T(x, z); P.tree(p.x, p.z, s2, { far: true, nocol: true, kind: 'rain' }); }
+      for (const [x, z, s2] of [[-372, -662, 1.6], [-360, -630, 1.5], [-380, -618, 1.4], [-368, -627, 1.3], [-352, -650, 1.7], [-392, -684, 1.6], [-378, -678, 1.4]]) { const p = T(x, z); P.tree(p.x, p.z, s2, { far: true, nocol: true, kind: 'rain' }); }
     });
     // north end: white panel, bamboo platform, the tall rusty hoarding frame, dracaena, jersey barriers
     const n = frame(-415.5, -671.5, 232);
@@ -262,7 +262,7 @@ export function build(W) {
     const GW = 0xc3cad0, BG = 0x8ea0b6;
     ventWall(mwAt(-694.5, 6.3, -1), mwAt(-706.5, 6.3, -1), { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3 }); ventWall(mwAt(-709.6, 6.3, -1), mwAt(-719.6, 6.3, -1), { cell: 'slotWall', h: 1.45, c: GW, tint: GW, pc: BG, mid: 3.3 });
     blockWall(mwAt(-694.5, 6.3, -1), T(-431, -693.4), 1.45, GW);
-    { const p = mwAt(-714, 7.0, -1); K.nc(() => K.box(M.leaf, 9, 0.55, 0.6, p.x, 1.05, p.z, { ry: p.face + PI / 2, c: 0x86b04a, r: 0.2 })); }
+    { const p = mwAt(-714, 7.0, -1); K.nc(() => K.box(M.leaf, 9, 0.55, 0.6, p.x, 1.05, p.z, { ry: p.face, c: 0x86b04a, r: 0.2 })); } // hedge along the wall (it used to be turned 90 degrees and stuck out across the road)
     const a = frame(-437, -700.6, 268), w = 11.5, d = 12, fz = d / 2;
     B.house({ x: a.x, z: a.z, ry: a.face, w, d, fl: 2, gh: 3.1, fh: 3.1, c: 0xd6d9dc, trim: BG, hood: true, upWin: ['glass', 'glass', 'glassLit'], front: { g: ['door', null, 'door', 'glass'], u: [null, null, null] }, roof: { k: 'hip', m: 'tile', c: 0x8c939c, h: 1.7, ov: 0.9 } });
     for (const lx of [-w / 2 + 0.2, 0.9, w / 2 - 0.2]) K.box(M.plaster, 0.42, 6.2, 0.42, lx, 0, fz + 0.06, { P: a.Pm, c: BG, r: 0.03 });

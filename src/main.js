@@ -22,6 +22,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
 const ctx = createCtx(renderer, scene, camera);
+ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it with its terrain (src/world/terrain.js)
 
 // ---------- modules ----------
 // ?stub=env,street,bike,rider loads placeholder modules (dev only)
@@ -129,7 +130,7 @@ function setMode(m) {
     scene.add(rider.group);
     // stand beside the bike, on its left, facing the camera side
     const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
-    standSpot.set(s.x + ox, 0, s.z + oz);
+    standSpot.set(s.x + ox, ctx.heightAt(s.x + ox, s.z + oz), s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
     orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.6;
   } else {
@@ -163,21 +164,22 @@ function frame() {
     // camera heading lags the bike for a smooth swing into turns
     let dh = s.heading - camHeading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     camHeading += dh * Math.min(1, dt * 3.2);
-    tmp.set(s.x + Math.sin(camHeading) * c.d, c.h, s.z + Math.cos(camHeading) * c.d);
+    const gy = bike.group.position.y;   // the chase camera rides the terrain with the bike
+    tmp.set(s.x + Math.sin(camHeading) * c.d, 0, s.z + Math.cos(camHeading) * c.d); tmp.y = c.h + Math.max(gy, ctx.heightAt(tmp.x, tmp.z));
     camPos.lerp(tmp, camPos.lengthSq() ? Math.min(1, dt * 6) : 1);
-    camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look, s.z - Math.cos(s.heading) * 2.5);
+    camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
   } else {
-    const tgt = tmp.copy(standSpot).setY(orb.dist < 1.4 ? 1.62 : 1.05);
+    const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 1.4 ? 1.62 : 1.05));
     camera.position.set(tgt.x + Math.sin(orb.yaw) * orb.dist * Math.cos(orb.pitch), tgt.y + Math.sin(orb.pitch) * orb.dist, tgt.z + Math.cos(orb.yaw) * orb.dist * Math.cos(orb.pitch));
     camera.lookAt(tgt);
   }
-  env.update(dt, tmp.set(s.x, 0, s.z));
+  env.update(dt, tmp.set(s.x, bike.group.position.y, s.z));
 
   // places
   let near = null;
   for (const p of street.pois) if (Math.hypot(p.x - s.x, p.z - s.z) < p.r) near = p;
-  if (near !== lastPoi) { lastPoi = near; if (near) { toast(near.thai, near.name); $('place').textContent = near.name; } }
+  if (near !== lastPoi) { lastPoi = near; if (near) toast(near.thai, near.name); $('place').textContent = near ? near.name : 'Nan · น่าน'; }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
 
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality

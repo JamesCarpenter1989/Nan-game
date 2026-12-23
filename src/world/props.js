@@ -86,6 +86,8 @@ export function makeProps(W) {
   };
   // crossed-quad shrub from an atlas cell
   P._bush = (x, z, w = 1.2, h = 1, cell = 'bush', c = 0xffffff, y = 0) => {
+    // scattered vegetation must never land on a carriageway (a tuft once blocked Mahawong near the hotel)
+    if (y === 0 && W.ROADS && W.ROADS.some((r) => r.near(x, z).d < r.w / 2 + 0.3)) return;
     const a = R() * PI; for (let i = 0; i < 2; i++) K.quad(M.cut, w, h, x, y + h / 2, z, { ry: a + i * PI / 2, uv: CUT[cell], c });
   };
   const POTS = [[0xb5623c, 'terracotta'], [0x8c4a2c, 'brown'], [0x3d5f8a, 'blue'], [0xb9b4a8, 'concrete'], [0x2c2c2c, 'tyre'], [0x8a3a2a, 'red']];

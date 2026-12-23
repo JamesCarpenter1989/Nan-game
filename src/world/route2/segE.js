@@ -240,7 +240,7 @@ export function build(W) {
       for (const [lx, lz, n] of [[-4.2, -3.6, 5], [-3.7, -3.9, 3], [-5.2, -1.2, 1], [-4.5, -1.0, 1]]) { K.box(M.paint, 0.46, 0.42 + n * 0.09, 0.46, lx, 0.22, lz, { P: s.Pm, c: 0x2a55b8, r: 0.05 }); K.box(M.paint, 0.46, 0.4, 0.06, lx, 0.64 + n * 0.09, lz - 0.2, { P: s.Pm, c: 0x2a55b8 }); }
       K.cyl(M.paint, 0.03, 0.03, 1.2, -1, 0.22, -3.8, { P: s.Pm, n: 5, c: 0xe85a8a }); K.cyl(M.paint, 0.22, 0.22, 0.06, -1, 1.4, -3.8, { P: s.Pm, n: 10, rx: PI / 2, c: 0xe8e4dc });
     });
-    col(-292.6, -832, 5, 16, 0); spot(-292.6, -835, 2.6, 0xf2f4ff, 14, 12);
+    col(-287.6, -832, 5, 16, 0); spot(-292.6, -835, 2.6, 0xf2f4ff, 14, 12); // the wing sits east of its west-facing front (the box used to lie over half the lane)
     const n = F(-291.2, -843.2, FW), cN = M4(0, 0, -4.25, 0, n.Pm), Pn = M4(0, 0, 0, -PI / 2, cN); // north wing 10 x 8.5
     K.wall(M.plaster, 10, 3.3, 8.5, 0, 0, -4.25, { P: n.Pm, c: MINT }); K.box(M.paint, 10.06, 0.3, 8.56, 0, 0, -4.25, { P: n.Pm, c: PL }); col(-286.95, -843.2, 8.5, 10, 0); // wing sits east of its west-facing front
     B.opening(n.Pm, 'roller', -2.45, 0, 0, 4.6, 3.3); B.opening(n.Pm, 'roller', 2.35, 0, 0, 4.6, 3.3);

@@ -167,6 +167,46 @@ export function buildMahawong(W, C) {
     W.zone(-345, -590, -321, -518);
   }
 
+  /* ================= the crossroads at (-381,-595): fenced traffic island, hatching, arm ends ================= */
+  {
+    // Street View / satellite: a narrow island sits in Mahawong's southern mouth, 9-15 m short of the crossing,
+    // on the centre line (a touch to its east, so the keep-left lane to the hotel runs clear past it): concrete with a red-and-white picket fence, two globe lamps, a direction
+    // board facing north-bound traffic and a yellow hatched wedge painted on the road in front of it.
+    const OFF = -0.7, IW = 1.8, u0 = 51, u1 = 57.4, IL = u1 - u0, a = U((u0 + u1) / 2, OFF), Pm = M4(a.x, 0, a.z, a.ry);   // local +z = south
+    K.box(M.conc, IW, 0.2, IL, 0, 0, 0, { P: Pm, c: 0xd2ccbe, r: 0.08, mode: 'rigid' });
+    K.nc(() => {
+      const RED = 0xd23a30, WH = 0xf4f1ea, hw = IW / 2 - 0.12, hl = IL / 2 - 0.12;
+      const side = (x0, z0, x1, z1) => {
+        const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.26), ry = Math.atan2(x1 - x0, z1 - z0);
+        for (const y of [0.42, 0.98]) K.box(M.paint, 0.05, 0.07, L, (x0 + x1) / 2, y, (z0 + z1) / 2, { P: Pm, ry, c: WH });
+        for (let i = 0; i <= n; i++) { const t = i / n; K.box(M.paint, 0.09, 0.95, 0.035, x0 + (x1 - x0) * t, 0.2, z0 + (z1 - z0) * t, { P: Pm, ry: ry + PI / 2, c: i % 2 ? WH : RED }); }
+      };
+      side(-hw, -hl, hw, -hl); side(hw, -hl, hw, hl); side(hw, hl, -hw, hl); side(-hw, hl, -hw, -hl);
+      for (const [x, z] of [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]]) for (let i = 0; i < 4; i++) K.box(M.paint, 0.13, 0.3, 0.13, x, 0.2 + i * 0.3, z, { P: Pm, c: i % 2 ? WH : RED });
+      // globe lamps on black posts
+      for (const z of [-hl + 0.5, hl - 0.9]) { K.cyl(M.paint, 0.04, 0.055, 2.7, 0, 0.2, z, { P: Pm, n: 6, c: 0x222222 }); P.lampBall('white', 0.2, 0, 3.05, z, { P: Pm }); }
+      // direction board at the south end: white panel, black arrows, striped posts
+      for (const x of [-0.56, 0.56]) for (let i = 0; i < 7; i++) K.box(M.paint, 0.08, 0.3, 0.08, x, 0.2 + i * 0.3, hl - 0.25, { P: Pm, c: i % 2 ? WH : RED });
+      K.box(M.paint, 1.4, 1.0, 0.05, 0, 1.3, hl - 0.25, { P: Pm, c: WH, r: 0.02 }); K.box(M.paint, 1.46, 1.06, 0.03, 0, 1.27, hl - 0.26, { P: Pm, c: 0x2a2a2a });
+      if (W.DC && W.DC.arrow) for (const [x, rz] of [[-0.34, 0.5], [0.34, -0.5]]) K.quad(M.decal, 0.34, 0.8, x, 1.8, hl - 0.215, { P: Pm, uv: W.DC.arrow, c: 0x181818, rz });
+    });
+    col(a.x, a.z, IW - 0.2, IL - 0.2, a.ry);
+    W.spots.push({ x: a.x, y: 3.0, z: a.z, c: 0xffe2b0, i: 14, d: 15 });
+    // yellow hatched wedge on the road south of the island, white edge lines
+    {
+      const y = 0.022, tipU = u0 - 8.5, hwI = IW / 2, pos = [], uv = [], add3 = (p, q, r) => { for (const v of [p, q, r]) { pos.push(v.x, y, v.z); uv.push(v.x / 1.6, v.z / 1.6); } };
+      const n = 8; for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, ua = u0 + (tipU - u0) * t0, ub = u0 + (tipU - u0) * t1, wa = hwI * (1 - t0), wb = hwI * (1 - t1); const A = U(ua, OFF * (1 - t0) - wa), Bq = U(ua, OFF * (1 - t0) + wa), Cc = U(ub, OFF * (1 - t1) + wb), D = U(ub, OFF * (1 - t1) - wb); add3(A, Bq, Cc); add3(A, Cc, D); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      { const nn = g.attributes.normal; if (nn.getY(0) < 0) { const ix = []; for (let i = 0; i < pos.length / 3; i += 3) ix.push(i, i + 2, i + 1); g.setIndex(ix); g.computeVertexNormals(); } }
+      K.add(g, M.mark, null, 0xe2b326);
+      for (const sd of [-1, 1]) W.ribbon(M.mark, { at: (s) => { const q = U(u0 - s, (OFF + sd * hwI) * (1 - s / 8.5)); q.s = s; return q; }, len: 8.5 }, 0, 8.5, -0.06, 0.06, y + 0.006, { metric: 1.6, v: 1.6, step: 1, c: 0xf2efe6 });
+    }
+    // give-way lines across the two side arms
+    for (const r of [W.roads.CW, W.roads.CE]) if (r) W.ribbon(M.mark, r, 0.5, 0.85, -r.w / 2 + 0.4, r.w / 2 - 0.4, 0.024, { metric: 1.6, v: 1.6, step: 0.35, c: 0xf2efe6 });
+    // the stubs end at a low wall so nobody rides off the map
+    for (const [r, cc] of [[W.roads.CW, 0xd8d2c4], [W.roads.CE, 0xd8d2c4]]) if (r) { const e = C.at(r, r.len + 1.2, 0); K.wall(M.plaster, 0.25, 1.5, r.w + 3, e.x, 0, e.z, { ry: e.ry, c: cc }); col(e.x, e.z, 0.4, r.w + 3, e.ry); }
+  }
+
   /* ================= west side poles, kerbside vehicles, background ================= */
   {
     const poles = []; for (const [u, lamp] of [[-6, 0], [10.6, 1], [33.6, 0], [57.5, 1]]) { const a = U(u, 5.3); poles.push(P.pole(a.x, a.z, a.ry, { h: 9.4, lamp: lamp ? -1 : 0 })); } P.stringLine(poles, { tele: 5 });
