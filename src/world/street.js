@@ -13,6 +13,7 @@ import { SEGMENTS } from './route2/index.js';
 
 const PI = Math.PI;
 
+const ALL_ROADS = [];
 function makeRoad(name, w, pw, p) {
   const pts = []; let s = 0;
   for (let i = 0; i < p.length - 1; i++) {
@@ -43,6 +44,7 @@ function makeRoad(name, w, pw, p) {
       return { s: cl, off, d: Math.hypot(off, over) };
     },
   };
+  ALL_ROADS.push(road);
   return road;
 }
 
@@ -292,6 +294,7 @@ export function buildStreet(ctx) {
 
   const sp = PH.at(sPH(-166), -2.2);
   return {
+    roads: ALL_ROADS,
     spawn: { x: sp.x, z: sp.z, heading: 0 },
     bounds: segOut.reduce((b, o) => o.bounds ? { minX: Math.min(b.minX, o.bounds.minX), maxX: Math.max(b.maxX, o.bounds.maxX), minZ: Math.min(b.minZ, o.bounds.minZ), maxZ: Math.max(b.maxZ, o.bounds.maxZ) } : b, { minX: -130, maxX: 90, minZ: -400, maxZ: -152 }),
     pois: [

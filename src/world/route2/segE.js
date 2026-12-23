@@ -242,7 +242,7 @@ export function build(W) {
     });
     col(-292.6, -832, 5, 16, 0); spot(-292.6, -835, 2.6, 0xf2f4ff, 14, 12);
     const n = F(-291.2, -843.2, FW), cN = M4(0, 0, -4.25, 0, n.Pm), Pn = M4(0, 0, 0, -PI / 2, cN); // north wing 10 x 8.5
-    K.wall(M.plaster, 10, 3.3, 8.5, 0, 0, -4.25, { P: n.Pm, c: MINT }); K.box(M.paint, 10.06, 0.3, 8.56, 0, 0, -4.25, { P: n.Pm, c: PL }); col(-295.45, -843.2, 8.5, 10, 0);
+    K.wall(M.plaster, 10, 3.3, 8.5, 0, 0, -4.25, { P: n.Pm, c: MINT }); K.box(M.paint, 10.06, 0.3, 8.56, 0, 0, -4.25, { P: n.Pm, c: PL }); col(-286.95, -843.2, 8.5, 10, 0); // wing sits east of its west-facing front
     B.opening(n.Pm, 'roller', -2.45, 0, 0, 4.6, 3.3); B.opening(n.Pm, 'roller', 2.35, 0, 0, 4.6, 3.3);
     K.box(M.paint, 0.5, 1.55, 0.04, -4.72, 1.25, 0.03, { P: n.Pm, c: 0xf0d444 }); K.box(M.paint, 0.36, 0.36, 0.05, -4.72, 2.3, 0.035, { P: n.Pm, c: 0xf4f2ec });
     B.gable(M4(0, 3.3, -4.25, 0, n.Pm), 10, 8.5, 2.1, 0.8, M.corr, 0x4fb58c, M.plaster, MINT, { fascia: 0xb85a40 });
