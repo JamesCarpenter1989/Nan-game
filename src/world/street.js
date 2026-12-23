@@ -58,11 +58,13 @@ export function buildStreet(ctx) {
   /* ---------------- roads ---------------- */
   const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [-6, -470], [-8, -540]]);
   // Route 2 roads come from OpenStreetMap: game = OSM + (-3, +7) metres (see ROUTE2.md)
-  const MW = makeRoad('mahawong', 8.5, 1.6, [[-457, -724], [-431, -661], [-401, -637], [-381, -595], [-358, -535], [-346, -523], [-323, -510], [-230, -460], [-200, -440.5], [-110, -396], [-3, -340], [100, -300], [200, -262], [260, -240]]);
+  const MW = makeRoad('mahawong', 8.5, 1.6, [[-457, -724], [-455.5, -708], [-452, -694], [-443, -680], [-430, -660], [-411, -640], [-402.6, -630], [-395.7, -620], [-389.8, -610], [-381, -595], [-358, -535], [-346, -523], [-323, -510], [-230, -460], [-200, -440.5], [-110, -396], [-3, -340], [100, -300], [200, -262], [260, -240]]);
   const RM = makeRoad('ropmueang', 8, 1.6, [[-323, -510], [-372, -450], [-423, -388]]);
   const MT = makeRoad('montien', 5.6, 0.4, [[-283, -488.5], [-286, -476], [-290, -460], [-299.5, -440], [-305.5, -420], [-308.5, -410], [-311, -396]]);
-  const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-294, -793], [-289, -803], [-300, -855], [-303, -880]]);
+  const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-300, -791.5], [-293.5, -797], [-291, -804], [-299.7, -853.6]]); // seg E: ends at the cross road (cross road + north lane are drawn by route2/segE.js)
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
+  // per-road options: noPave = no pavement/kerbs, noPaint = no markings, single = one yellow centre line, conc = concrete surface
+  MT.noPave = true; MT.single = true; HL.noPave = HL.noPaint = HL.conc = true;
   const ROADS = [PH, MW, MP, RM, MT, HL]; W.roads = { PH, MW, MP, RM, MT, HL }; W.ROADS = ROADS; W.makeRoad = makeRoad;
   W.pk = (z, off = 0) => PH.at(PH.near(-2, z).s, off);
   W.mw = (x, off = 0) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).x < x) lo = m; else hi = m; } return MW.at(lo, off); };
@@ -92,9 +94,9 @@ export function buildStreet(ctx) {
   K.flat(M.ground, -900, -1100, 900, 500, -0.05);
   for (const r of ROADS) {
     const yR = r === PH ? 0.02 : 0.004, hw = r.w / 2, isPH = r === PH;
-    ribbon(M.asph, r, 0, r.len, -hw, hw, yR, { v: 12, step: 4 });
+    ribbon(r.conc ? M.conc : M.asph, r, 0, r.len, -hw, hw, yR, { v: 12, step: 4, c: r.conc ? 0xcfc8ba : undefined });
     const skipP = (x, z) => ROADS.some((o) => o !== r && o.near(x, z).d < o.w / 2 + (isPH ? 0.35 : o === PH ? o.pw + 0.4 : 0.35));
-    for (const sd of [-1, 1]) {
+    for (const sd of (r.noPave ? [] : [-1, 1])) {
       ribbon(M.pave, r, 0, r.len, sd * (hw + 0.14), sd * (hw + 0.14 + r.pw), 0.095, { v: 3.3, step: 1, skip: skipP });
       // kerbs: red/white near the junction, plain elsewhere
       for (let s = 0; s < r.len; s += 1) {
@@ -115,9 +117,11 @@ export function buildStreet(ctx) {
     // paint: yellow centre line, white edge lines (broken at junctions)
     const nearJ = (x, z) => ROADS.some((o) => o !== r && o.near(x, z).d < o.w / 2 + 6.5);
     const mk = { metric: 1.6, v: 1.6, step: 2, skip: nearJ };
-    if (r !== MP) { ribbon(M.mark, r, 0, r.len, -0.17, -0.05, yR + 0.012, { ...mk, c: 0xe8b020 }); ribbon(M.mark, r, 0, r.len, 0.05, 0.17, yR + 0.012, { ...mk, c: 0xe8b020 }); }
+    if (r.noPaint) continue;
+    if (r.single) ribbon(M.mark, r, 0, r.len, -0.06, 0.06, yR + 0.012, { ...mk, c: 0xe8b020 });
+    else if (r !== MP) { ribbon(M.mark, r, 0, r.len, -0.17, -0.05, yR + 0.012, { ...mk, c: 0xe8b020 }); ribbon(M.mark, r, 0, r.len, 0.05, 0.17, yR + 0.012, { ...mk, c: 0xe8b020 }); }
     else ribbon(M.mark, r, 0, r.len, -0.07, 0.07, yR + 0.012, { ...mk, c: 0xf0ede4, skip: (x, z, s) => nearJ(x, z) || (s % 9) > 4 });
-    for (const sd of [-1, 1]) ribbon(M.mark, r, 0, r.len, sd * (hw - 0.5), sd * (hw - 0.36), yR + 0.012, { ...mk, c: 0xf0ede4 });
+    if (!r.single) for (const sd of [-1, 1]) ribbon(M.mark, r, 0, r.len, sd * (hw - 0.5), sd * (hw - 0.36), yR + 0.012, { ...mk, c: 0xf0ede4 });
   }
   // junction paint: stop lines + zebra crossings (traffic keeps left)
   {
