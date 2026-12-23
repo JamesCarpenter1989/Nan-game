@@ -56,16 +56,18 @@ export function buildStreet(ctx) {
   const B = W.B = makeBuildings(W), P = W.P = makeProps(W); W.spill = P.spill; addVehicles(W); addObjects(W);
 
   /* ---------------- roads ---------------- */
-  const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [-6, -470], [-8, -540]]);
+  const PH = makeRoad('phakong', 9, 3.3, [[0.2, -30], [-0.6, -150], [-0.8, -216], [-1.8, -340], [4, -385], [11, -436], [74, -611], [136, -770], [166, -838]]); // north of the junction: OSM (route 3)
   // Route 2 roads come from OpenStreetMap: game = OSM + (-3, +7) metres (see ROUTE2.md)
   const MW = makeRoad('mahawong', 8.5, 1.6, [[-457, -724], [-455.5, -708], [-452, -694], [-443, -680], [-430, -660], [-411, -640], [-402.6, -630], [-395.7, -620], [-389.8, -610], [-381, -595], [-358, -535], [-346, -523], [-323, -510], [-230, -460], [-200, -440.5], [-110, -396], [-3, -340], [100, -300], [200, -262], [260, -240]]);
   const RM = makeRoad('ropmueang', 8, 1.6, [[-323, -510], [-372, -450], [-423, -388]]);
   const MT = makeRoad('montien', 5.6, 0.4, [[-283, -488.5], [-286, -476], [-290, -460], [-299.5, -440], [-305.5, -420], [-308.5, -410], [-311, -396]]);
   const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-300, -791.5], [-293.5, -797], [-291, -804], [-299.7, -853.6]]); // seg E: ends at the cross road (cross road + north lane are drawn by route2/segE.js)
+  // route 3 lane: from segment E's cross road east past Inlamai to Phakong (OSM)
+  const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-216, -855], [-210, -852], [-192, -823], [-91, -810], [-39, -809], [34, -817], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
   // per-road options: noPave = no pavement/kerbs, noPaint = no markings, single = one yellow centre line, conc = concrete surface
-  MT.noPave = true; MT.single = true; HL.noPave = HL.noPaint = HL.conc = true;
-  const ROADS = [PH, MW, MP, RM, MT, HL]; W.roads = { PH, MW, MP, RM, MT, HL }; W.ROADS = ROADS; W.makeRoad = makeRoad;
+  MT.noPave = true; MT.single = true; IL.noPave = true; IL.single = true; HL.noPave = HL.noPaint = HL.conc = true;
+  const ROADS = [PH, MW, MP, RM, MT, HL, IL]; W.roads = { PH, MW, MP, RM, MT, HL, IL }; W.ROADS = ROADS; W.makeRoad = makeRoad;
   W.pk = (z, off = 0) => PH.at(PH.near(-2, z).s, off);
   W.mw = (x, off = 0) => { let lo = 0, hi = MW.len; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (MW.at(m).x < x) lo = m; else hi = m; } return MW.at(lo, off); };
   W.mwNear = (x, z, off) => { const q = MW.near(x, z), a = MW.at(q.s, off), sg = Math.sign(off) || 1; a.face = Math.atan2(-sg * a.nx, -sg * a.nz); return a; };
@@ -226,7 +228,6 @@ export function buildStreet(ctx) {
   // roadside rows that close the vistas
   rowAlong(MW, sMW(-68), sMW(-38), -1, {});
   rowAlong(MW, sMW(25), sMW(180), 1, {}); rowAlong(MW, sMW(42), sMW(180), -1, {});
-  rowAlong(PH, sPH(-362), sPH(-500), -1, { kind: 'shop' }); rowAlong(PH, sPH(-362), sPH(-500), 1, { kind: 'shop' });
   rowAlong(PH, sPH(-40), sPH(-134), -1, { kind: 'shop', far: true }); rowAlong(PH, sPH(-40), sPH(-134), 1, { kind: 'shop', far: true });
   rowAlong(MP, 60, MP.len - 90, 1, { far: true }); rowAlong(MP, 60, MP.len - 90, -1, { far: true });
   // second rows + scattered houses in the blocks behind
