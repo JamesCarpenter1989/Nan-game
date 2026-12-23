@@ -214,8 +214,13 @@ export function buildStreet(ctx) {
       s += w + (R() < (o.gap == null ? 0.22 : o.gap) ? rnd(2, 7) : 0.05);
     }
   }
+  // segments run before the generic fill so their plots stay clear
+  /* ---------------- route 2 segments (src/world/route2/) ---------------- */
+  W.free = free; W.rowAlong = rowAlong; W.ribbon = ribbon; W.roadGap = roadGap; W.cols = cols;
+  const segOut = SEGMENTS.map((seg) => seg(W) || {});
+
   // roadside rows that close the vistas
-  rowAlong(MW, sMW(-68), sMW(-63), 1, { kind: 'teak' }); rowAlong(MW, sMW(-68), sMW(-38), -1, {});
+  rowAlong(MW, sMW(-68), sMW(-38), -1, {});
   rowAlong(MW, sMW(25), sMW(180), 1, {}); rowAlong(MW, sMW(42), sMW(180), -1, {});
   rowAlong(PH, sPH(-362), sPH(-500), -1, { kind: 'shop' }); rowAlong(PH, sPH(-362), sPH(-500), 1, { kind: 'shop' });
   rowAlong(PH, sPH(-40), sPH(-134), -1, { kind: 'shop', far: true }); rowAlong(PH, sPH(-40), sPH(-134), 1, { kind: 'shop', far: true });
@@ -252,10 +257,6 @@ export function buildStreet(ctx) {
   }
   M.mtn.vertexColors = true; M.mtn.userData.cast = false;
   K.setFar(false);
-
-  /* ---------------- route 2 segments (src/world/route2/) ---------------- */
-  W.free = free; W.rowAlong = rowAlong; W.ribbon = ribbon; W.roadGap = roadGap; W.cols = cols;
-  const segOut = SEGMENTS.map((seg) => seg(W) || {});
 
   /* ---------------- merge ---------------- */
   const meshes = K.finish(ctx.scene);
