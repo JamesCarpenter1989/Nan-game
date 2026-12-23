@@ -37,7 +37,11 @@ export function buildStreet(ctx) -> {
 }
 ```
 Adds meshes to `ctx.scene`, pushes collision boxes to `ctx.colliders`, registers night glow via `ctx.night`.
-Ground is flat at y = 0 (roads, pavements may be a few cm higher; the bike rides at y = 0).
+The ground is no longer flat everywhere: `ctx.heightAt(x, z)` (set by the street module from `src/world/terrain.js`,
+0 until then) gives the ground height in metres. Anything placed in the world at runtime must add it to its y.
+Static geometry added through the kit settles on the terrain by itself: low flat pieces (roads, pavements, kerbs,
+markings, ground) are draped vertex by vertex, everything else is lifted as a whole at its anchor (frame origin /
+prop x,z), so buildings stay level. The bike takes its height and pitch from `ctx.heightAt`.
 
 ## src/player/bike.js — Kawasaki W175 + riding physics
 ```js

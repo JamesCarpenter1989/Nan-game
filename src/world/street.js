@@ -80,7 +80,7 @@ export function buildStreet(ctx) {
   const MT = makeRoad('montien', 5.6, 0.4, [[-283, -488.5], [-286, -476], [-290, -460], [-299.5, -440], [-305.5, -420], [-308.5, -410], [-311, -396]]);
   const HL = makeRoad('hotel-lane', 5.5, 0.9, [[-457, -724], [-373, -742], [-348, -754], [-300, -791.5], [-293.5, -797], [-291, -804], [-299.7, -853.6]]); // seg E: ends at the cross road (cross road + north lane are drawn by route2/segE.js)
   // route 3 lane: from segment E's cross road east past Inlamai to Phakong (OSM)
-  const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-216, -855], [-210, -852], [-192, -823], [-91, -810], [-39, -809], [34, -817], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
+  const IL = makeRoad('inlamai-lane', 6.5, 0, [[-246, -858], [-238, -858.4], [-225, -858.5], [-215, -857], [-210, -854.3], [-205.5, -849], [-201, -842], [-196, -835], [-191.5, -829.6], [-187, -826.8], [-180, -825], [-170, -823.9], [-160, -823.3], [-140, -821.8], [-120, -820.4], [-100, -818.6], [-91, -817.7], [-39, -809], [34, -817], [91, -831], [100, -827], [113, -787], [122, -777], [136, -770]]);
   const MP = makeRoad('mahaphrom', 8, 2.2, [[-260, -118], [-140, -128], [-1, -143], [60, -152], [106, -146], [150, -118], [190, -96]]);
   // the crossroads on Mahawong just north of the old city wall, at (-381,-595): its west and east arms are short
   // side-street stubs (their concrete is laid by route2/segC_mw.js). Being roads, they open the kerbs and
