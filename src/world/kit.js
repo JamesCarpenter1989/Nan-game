@@ -62,8 +62,9 @@ export function softBox(w, h, d, r, s = 1, ys = []) {
   return g;
 }
 
+export const CHUNK = 180, VIEW_NEAR = 420, VIEW_FAR = 300;
 export function makeKit() {
-  const buckets = new Map();
+  const buckets = new Map(), chunks = [];
   let far = 0;
   const K = {
     grime: 1, // multiplier on the dark band at the foot of walls (set from WEAR.wallBase)
@@ -82,9 +83,13 @@ export function makeKit() {
       if (c != null) { _c.set(c); const a = col.array; for (let i = 0; i < a.length; i += 3) { a[i] *= _c.r; a[i + 1] *= _c.g; a[i + 2] *= _c.b; } }
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') g.deleteAttribute(k);
       g.morphAttributes = {};
-      const key = mat.uuid + ':' + (mat.userData.cast === false ? 1 : far);
+      // spatial chunk (CHUNK m cells) so far-away parts can be culled; very large pieces go in one global chunk
+      g.computeBoundingBox(); const bb = g.boundingBox;
+      const big = bb.max.x - bb.min.x > CHUNK * 1.5 || bb.max.z - bb.min.z > CHUNK * 1.5;
+      const cx = big ? 'g' : Math.floor((bb.min.x + bb.max.x) / 2 / CHUNK), cz = big ? 'g' : Math.floor((bb.min.z + bb.max.z) / 2 / CHUNK);
+      const key = mat.uuid + ':' + (mat.userData.cast === false ? 1 : far) + ':' + cx + ',' + cz;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, b = { mat, far: mat.userData.cast === false ? 1 : far, list: [] });
+      if (!b) buckets.set(key, b = { mat, far: mat.userData.cast === false ? 1 : far, list: [], cell: big ? null : [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK] });
       b.list.push(g);
     },
     // box with base at y
@@ -151,6 +156,10 @@ export function makeKit() {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       K.add(g, mat, null, c);
     },
+    // hide chunks beyond the view distance (call every few frames with the camera position)
+    cull(x, z, near = VIEW_NEAR, farD = VIEW_FAR) {
+      for (const c of chunks) { const d = Math.hypot(c.x - x, c.z - z) - CHUNK * 0.71; c.m.visible = d < (c.far ? farD : near); }
+    },
     finish(scene) {
       const meshes = [];
       for (const b of buckets.values()) {
@@ -159,6 +168,7 @@ export function makeKit() {
         const m = new THREE.Mesh(mg, b.mat); m.name = 'street:' + (b.mat.name || '?') + (b.far ? ':far' : '');
         m.castShadow = !b.far && !b.mat.transparent; m.receiveShadow = b.mat.userData.recv !== false && !b.mat.isMeshBasicMaterial;
         m.matrixAutoUpdate = false; if (b.mat.userData.order) m.renderOrder = b.mat.userData.order;
+        if (b.cell) chunks.push({ m, x: b.cell[0], z: b.cell[1], far: b.far });
         scene.add(m); meshes.push(m);
       }
       buckets.clear(); return meshes;

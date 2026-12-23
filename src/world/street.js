@@ -270,7 +270,9 @@ export function buildStreet(ctx) {
   const lights = [];
   for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffc080, 0, 30, 1.6); l.position.set(0, -50, 0); ctx.scene.add(l); lights.push({ l, spot: null, k: 0 }); }
   let acc = 1;
+  let cullT = 1;
   function update(dt) {
+    if ((cullT += dt) > 0.5) { cullT = 0; K.cull(ctx.camera.position.x, ctx.camera.position.z); }
     const n = ctx.env.night || 0; acc += dt;
     if (acc > 0.2) {
       acc = 0; const cx = ctx.camera.position.x, cz = ctx.camera.position.z;
