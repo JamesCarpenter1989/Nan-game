@@ -147,6 +147,14 @@ export async function loadBike(ctx, o = {}) {
   const mesh = (n, m, cast = true) => { const x = new THREE.Mesh(geo[n], m); x.name = 'bike:' + n; x.castShadow = cast; x.receiveShadow = true; return x; };
   const sprung = new THREE.Group(); group.add(sprung);
   sprung.add(mesh('body', mBody), mesh('bodyP', mBodyP), mesh('tail', mLens, false));
+  { // number plate (invented number, น่าน province): 220 x 172 mm pressed aluminium hung from the bracket bolts
+    const w = 0.110, h = 0.086, r = 0.011, sh = new THREE.Shape(); sh.moveTo(-w + r, -h); sh.lineTo(w - r, -h); sh.absarc(w - r, -h + r, r, -Math.PI / 2, 0); sh.lineTo(w, h - r); sh.absarc(w - r, h - r, r, 0, Math.PI / 2); sh.lineTo(-w + r, h); sh.absarc(-w + r, h - r, r, Math.PI / 2, Math.PI); sh.lineTo(-w, -h + r); sh.absarc(-w + r, -h + r, r, Math.PI, Math.PI * 1.5);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0009, bevelEnabled: false, curveSegments: 8 }), q = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < q.count; i++) uv.setXY(i, q.getX(i) / (2 * w) + 0.5, q.getY(i) / (2 * h) + 0.5);
+    const L = new THREE.TextureLoader(), [c, b] = await Promise.all([L.loadAsync(base + 'plate.webp'), L.loadAsync(base + 'plate_h.webp')]); c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = b.anisotropy = aniso;
+    const back = reg(new THREE.MeshStandardMaterial({ color: 0x9a9c9c, roughness: 0.5, metalness: 0.9 })), face = reg(new THREE.MeshStandardMaterial({ map: c, bumpMap: b, bumpScale: 1.6, roughness: 0.42, metalness: 0.05 })), G = [];
+    const nz = g.attributes.normal, P3 = g.attributes.position; g.clearGroups(); for (let i = 0; i < P3.count; i += 3) { const k = nz.getZ(i) > 0.5 ? 1 : 0; if (G.length && G[G.length - 1][2] === k) G[G.length - 1][1] += 3; else G.push([i, 3, k]); } for (const x of G) g.addGroup(...x);
+    const m = new THREE.Mesh(g, [back, face]), piv2 = new THREE.Group(); m.name = 'bike:plate'; m.castShadow = m.receiveShadow = true; m.position.set(0, 0.022 - h, 0.0014); piv2.add(m); piv2.position.set(0, 0.592, 0.953); piv2.rotation.x = -Math.atan(0.55) - 0.06; sprung.add(piv2);
+  }
   const steerG = new THREE.Group(); steerG.position.copy(piv); sprung.add(steerG);
   const qRake = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), rake), qS = new THREE.Quaternion(), Y = V(0, 1, 0); steerG.quaternion.copy(qRake);
   const glass = mesh('glassF', mGlass, false); glass.renderOrder = 6; glass.receiveShadow = false;
