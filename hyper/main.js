@@ -17,7 +17,7 @@ renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2500);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.3, 2500);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -115,7 +115,7 @@ let camHeading = bike.state.heading;
 let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
 const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
 const outfitsEl = $('outfits');
-const READY = ['denim', 'doubledenim', 'sage', 'vest', 'cardigan']; // outfits rebuilt so far for the realistic rider
+const READY = ['denim', 'doubledenim', 'sage', 'vest', 'cardigan', 'rider', 'trucker', 'anorak', 'bomber']; // outfits rebuilt so far for the realistic rider
 for (const o of rider.outfits) {
   if (P2 && !READY.includes(o.id)) continue;
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = o.name; b.dataset.id = o.id;
@@ -190,7 +190,9 @@ function frame() {
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
+{ const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(frame);
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + Math.round(p.scale * 100) / 100 + '×' : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
 
 // test hooks

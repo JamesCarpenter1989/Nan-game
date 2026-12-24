@@ -103,7 +103,7 @@ export async function createSky(ctx, env, base, low) {
   const S = { pre: 1, sunE: new V3(), key: new V3(0, 1, 0), keyC: new V3(), sky: new V3(), lobZ: new V3(), lobW: new V3(), lobE: new V3(), hor: Array.from({ length: 8 }, () => new V3()), sunEl: 0, night: 0, mist: 0, wb: new V3(1, 1, 1), lampA: 0, lampB: 0, pano: { value: null }, avg: new V3(), day: 1, haze: 0, sunDir: PU.uSunD.value, version: 0, soft: 1.6 };
   S.moonDir = PU.uMoonD.value.set(0.45, 0.5, -0.74).normalize();
   const tmp = [0, 0, 0], tm2 = [0, 0, 0], DIRS = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 24; j++) { const u = (i + 0.5) / 10, el = Math.asin(Math.sqrt(u)), az = (j + 0.5) / 24 * 2 * PI - PI; DIRS.push([el, az, Math.sin(el), Math.cos(az)]); } // cosine-distributed
-  let lastH = -99, lastOv = -1, time = 0, preCap = 1;
+  let holdH = -99, lastH = -99, lastOv = -1, time = 0, preCap = 1;
   const relAz = (a, b) => { let d = Math.abs(a - b) % (2 * PI); return d > PI ? 2 * PI - d : d; };
   function solve(h) {
     const ov = ctx.env.weather ? ctx.env.weather.overcast : 0, th = PI * (h - 6.2) / 12.4, sn = Math.sin(th);
@@ -141,8 +141,8 @@ export async function createSky(ctx, env, base, low) {
   }
   function update(dt) {
     time += dt; const h = ctx.env.hour, ov = ctx.env.weather ? ctx.env.weather.overcast : 0; PU.uT.value = time + 400; if (mist) mist.visible = false;
-    if (h !== lastH || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; paint(TILES); } }
-    if (tile >= TILES) tile = 0; paint(1);
+    if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; paint(TILES); } }
+    holdH = h; if (tile >= TILES) tile = 0; paint(1);
   }
   return { S, update, dome, lut: look, noise: n3 };
 }

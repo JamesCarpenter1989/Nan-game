@@ -18,7 +18,8 @@
   #clock { font-variant-numeric:tabular-nums; font-weight:600; letter-spacing:.02em; }
   #place { margin-left:auto; font-size:13px; opacity:.9; max-width:48vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   button.pill { color:var(--ink); cursor:pointer; font:inherit; font-size:14px; }
-  #timebar { top:calc(max(10px,env(safe-area-inset-top)) + 46px); left:12px; right:12px; display:none; }
+  #fps { left:12px; top:calc(max(10px,env(safe-area-inset-top)) + 42px); font-size:12px; padding:6px 10px; font-variant-numeric:tabular-nums; }
+  #timebar { top:calc(max(10px,env(safe-area-inset-top)) + 78px); left:12px; right:12px; display:none; }
   #timebar.on { display:flex; gap:10px; align-items:center; }
   #timebar input { flex:1; accent-color:var(--gold); }
   #joy { left:max(18px,env(safe-area-inset-left)); bottom:max(22px,env(safe-area-inset-bottom)); width:150px; height:150px; border-radius:50%; background:radial-gradient(circle,rgba(255,240,215,.10),rgba(255,240,215,.04)); border:1.5px solid rgba(255,235,200,.25); }
@@ -52,6 +53,7 @@
   <button id="clock" class="pill">09:00</button>
   <div id="place" class="pill">Mahawong Road</div>
 </div>
+<button id="fps" class="pill hud">– FPS</button>
 <div id="timebar" class="hud"><span class="pill">Time</span><input id="tod" type="range" min="5" max="23.9" step="0.05" value="9"></div>
 <div id="joy" class="hud"><div id="knob"></div></div>
 <div id="right" class="hud">

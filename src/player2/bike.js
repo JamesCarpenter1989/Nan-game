@@ -220,11 +220,11 @@ export async function loadBike(ctx, o = {}) {
     if (!wantProbe || (ctx.env.quality && ctx.env.quality !== 'high')) return;
     if (face < 0) {
       if (first++ < 3) return; const c = live < 0 ? null : store[live].cap;
-      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 4 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
+      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 9 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
     }
     const rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate;
     if (face < 6) { // bike and rider stay out of their own reflections; hide the meshes only, so the lights (and shader programs) stay put
-      shown.length = 0; group.traverse((q) => { if ((q.isMesh || q.isSprite) && q.visible) { shown.push(q); q.visible = false; } });
+      shown.length = 0; group.traverse((q) => { if ((q.isMesh || q.isSprite) && q.visible) { shown.push(q); q.visible = false; } }); for (const q of street.small || []) if (q.visible) { shown.push(q); q.visible = false; }
       const was = cap.pre; cap.pre = preNow(); if (Math.abs(was / cap.pre - 1) > 0.05) face = 0; // the clock jumped mid-capture: start the set again
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(cubeRT, face); renderer.render(scene, FACE[face]);
       renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; for (const q of shown) q.visible = true; face++;

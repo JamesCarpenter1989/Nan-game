@@ -31,9 +31,12 @@ export function skinMaterial(tex, o = {}) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.925, 0.825), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);
   m.onBeforeCompile = (s) => {
     s.uniforms.uAmb = AMB_SKIN; let f = s.fragmentShader;
-    f = sub(f, '#include <common>', '#include <common>\nvec3 gGeoN; float gThick, gCav; uniform vec3 uAmb;');
-    f = sub(f, '#include <normal_fragment_maps>', 'gGeoN = normal;\n#include <normal_fragment_maps>');
-    f = sub(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n { vec4 oo = texture2D(roughnessMap, vRoughnessMapUv); gThick = oo.b; gCav = oo.r; }');
+    // a closing lid unfolds clean skin instead of the stretched crease: the only morphs on skin are the blinks
+    s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nvarying float vLid;'), '#include <morphtarget_vertex>', 'vLid = 0.0;\n#ifdef USE_MORPHTARGETS\n vec3 pre = transformed;\n#endif\n#include <morphtarget_vertex>\n#ifdef USE_MORPHTARGETS\n vLid = length(transformed - pre);\n#endif');
+    f = sub(f, '#include <map_fragment>', '#include <map_fragment>\n float lid = smoothstep(0.0008, 0.0040, vLid); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.470, 0.262, 0.182), lid * 0.9);');
+    f = sub(f, '#include <common>', '#include <common>\nvarying float vLid; vec3 gGeoN; float gThick, gCav; uniform vec3 uAmb;');
+    f = sub(f, '#include <normal_fragment_maps>', 'gGeoN = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, gGeoN, lid * 0.85));');
+    f = sub(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n { vec4 oo = texture2D(roughnessMap, vRoughnessMapUv); gThick = oo.b; gCav = mix(oo.r, 0.92, lid); roughnessFactor = mix(roughnessFactor, 0.5, lid); }');
     // red light travels furthest under the skin: blur its normal most and let it wrap past the terminator
     let P = sub(C.lights_physical_pars_fragment, DIRECT_HEAD, DIRECT_HEAD + `
       vec3 nR = normalize(mix(geometryNormal, gGeoN, 0.72)), nG = normalize(mix(geometryNormal, gGeoN, 0.38)); vec3 L0 = directLight.direction;
@@ -80,7 +83,7 @@ export function hairMaterial(atlas, U, o = {}) {
     let f = sub(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTg; varying vec4 vH; uniform vec3 uCol, uTip, uGrey, uAmb; float gRnd; vec3 gHair;');
     f = sub(f, '#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); gRnd = tx.r; // r: strand shade, g: depth, a: coverage
       vec3 hc = mix(uCol, uTip, smoothstep(0.25, 1.0, vH.x) * 0.55 + (vH.y - 0.5) * 0.35); hc = mix(hc, uGrey, vH.w * smoothstep(0.35, 0.7, tx.g)); hc *= 0.55 + 0.9 * tx.r; gHair = hc;
-      diffuseColor.rgb = hc * mix(${(o.inner ?? 0.35).toFixed(2)}, 1.0, vH.z); diffuseColor.a = tx.a;`);
+      diffuseColor.rgb = hc * mix(${(o.inner ?? 0.35).toFixed(2)}, 1.0, vH.z); { vec2 dq = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(textureSize(map, 0)); diffuseColor.a = tx.a * (1.0 + ${(o.mip ?? 0.07).toFixed(2)} * clamp(log2(max(dq.x, dq.y)), 0.0, 5.0)); } // thin strands keep their weight when small on screen`);
     f = sub(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal = normalize(vNormal);\n#endif');
     let P = sub(C.lights_physical_pars_fragment, DIRECT_HEAD, DIRECT_HEAD + `
       vec3 T = normalize(vTg), H = normalize(directLight.direction + geometryViewDir); float shf = (gRnd - 0.5) * 0.22; vec3 T1 = normalize(T + geometryNormal * (shf - 0.10)), T2 = normalize(T + geometryNormal * (shf + 0.14));
@@ -92,7 +95,7 @@ export function hairMaterial(atlas, U, o = {}) {
     f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= gHair * 3.2 * vH.z * vH.z; reflectedLight.indirectDiffuse *= mix(0.4, 1.0, vH.z) * uAmb;');
     s.fragmentShader = f; streetLight(s);
   };
-  m.customProgramCacheKey = () => 'r2-hair' + (o.inner ?? '') + (o.spec ?? '') + STREET.on; return m;
+  m.customProgramCacheKey = () => 'r2-hair' + (o.inner ?? '') + (o.spec ?? '') + (o.mip ?? '') + STREET.on; return m;
 }
 
 // Cloth: baked colour/normal/roughness with a tiling weave on top; fibres catch light at the edge of the form.

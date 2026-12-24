@@ -13,8 +13,8 @@ void main() {
   vec3 a1 = vp(vUv + vec2(uTexel.x, 0.0)) - p, a0 = p - vp(vUv - vec2(uTexel.x, 0.0)), b1 = vp(vUv + vec2(0.0, uTexel.y)) - p, b0 = p - vp(vUv - vec2(0.0, uTexel.y));
   vec3 n = normalize(cross(abs(a1.z) < abs(a0.z) ? a1 : a0, abs(b1.z) < abs(b0.z) ? b1 : b0));
   float rp = clamp(0.9 * uPx / z, 2.5, 48.0), rw = rp * z / uPx, phi = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, o = 0.0;
-  for (int i = 0; i < 8; i++) { float f = float(i), r = sqrt((f + 0.5) / 8.0) * rp, a = phi + f * 2.3999632; vec3 v = vp(vUv + vec2(cos(a), sin(a)) * r * uTexel) - p; float d2 = dot(v, v); o += max(0.0, dot(n, v) * inversesqrt(d2 + 1e-5) - 0.13) * max(0.0, 1.0 - d2 / (rw * rw * 1.6)); }
-  gl_FragColor = vec4(mix(clamp(1.0 - o * 0.36, 0.0, 1.0), 1.0, smoothstep(45.0, 90.0, z)), 0.0, 0.0, 1.0); }`;
+  for (int i = 0; i < 12; i++) { float f = float(i), r = sqrt((f + 0.5) / 12.0) * rp, a = phi + f * 2.3999632; vec3 v = vp(vUv + vec2(cos(a), sin(a)) * r * uTexel) - p; float d2 = dot(v, v); o += max(0.0, dot(n, v) * inversesqrt(d2 + 1e-5) - 0.13) * max(0.0, 1.0 - d2 / (rw * rw * 1.6)); }
+  gl_FragColor = vec4(mix(clamp(1.0 - o * 0.24, 0.0, 1.0), 1.0, smoothstep(45.0, 90.0, z)), 0.0, 0.0, 1.0); }`;
 const NL = 10;
 const AIR = /* glsl */`
 precision highp sampler2DShadow; precision highp sampler3D;` + DEPTH + /* glsl */`
