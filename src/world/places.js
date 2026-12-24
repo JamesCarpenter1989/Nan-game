@@ -265,21 +265,53 @@ export function buildPlaces(W) {
     }
     // ---- shop building (glass front, brown fascia, hipped sheet roof) ----
     {
-      const s = B.house({ x: -40.6, z: -300, ry: PI / 2, w: 26, d: 9, fl: 1, gh: 4.2, c: 0xf1e4c8, front: { g: ['glassFront', 'glassFront', 'glassFront', 'glassFront', 'glassFront', 'door', 'door'] }, roof: { k: 'hip', m: 'corr', c: 0xa89888, h: 1.5, ov: 0.5 }, lit: 0 });
-      const Pm = s.Pm;
-      K.box(M.teak, 26.5, 0.95, 0.3, 0, 3.3, 4.62, { P: Pm, c: BRN }); K.box(M.paint, 26.54, 0.12, 0.32, 0, 4.05, 4.62, { P: Pm, c: YEL }); K.box(M.paint, 26.54, 0.06, 0.32, 0, 3.97, 4.62, { P: Pm, c: RED });
-      K.quad(M.signLit, 1.25, 0.95, -8, 3.78, 4.79, { P: Pm, uv: SG.n2 }); K.quad(M.signLit, 1.25, 0.95, 8, 3.78, 4.79, { P: Pm, uv: SG.n6 });
+      B.house({ x: -40.6, z: -307.6, ry: PI / 2, w: 11, d: 9, fl: 1, gh: 4.2, c: 0xf1e4c8, front: { g: ['glassFront', 'glassFront', 'door'] }, roof: { k: 'hip', m: 'corr', c: 0xa89888, h: 1.5, ov: 0.5 }, lit: 0 });
+      const Pm = M4(-40.6, 0, -300, PI / 2); // lx runs north to south along the front
+      K.box(M.teak, 11.5, 0.95, 0.3, 7.6, 3.3, 4.62, { P: Pm, c: BRN }); K.box(M.paint, 11.54, 0.12, 0.32, 7.6, 4.05, 4.62, { P: Pm, c: YEL }); K.box(M.paint, 11.54, 0.06, 0.32, 7.6, 3.97, 4.62, { P: Pm, c: RED });
+      K.quad(M.signLit, 1.25, 0.95, 8, 3.78, 4.79, { P: Pm, uv: SG.n6 });
       B.sign(Pm, 'wc', 11.2, 2.95, 4.56, 1.1, { board: false });
-      B.awning(M4(0, 3.3, 4.75, 0, Pm), 26.5, 1.6, 0.2, M.corr, 0xb0a898);
-      for (let i = 0; i < 5; i++) P.lampBox('white', 1.2, 0.05, 0.12, -9 + i * 4.5, 3.2, 5.3, { P: Pm });
+      B.awning(M4(7.6, 3.3, 4.75, 0, Pm), 11.5, 1.6, 0.2, M.corr, 0xb0a898);
+      for (let i = 0; i < 2; i++) P.lampBox('white', 1.2, 0.05, 0.12, 5 + i * 5, 3.2, 5.3, { P: Pm });
       { const p = V(0, 0, 7.5).applyMatrix4(Pm); W.spots.push({ x: p.x, y: 3, z: p.z, c: 0xf2f6ff, i: 30, d: 24 }); P.pool(p.x, p.z, 9, 0xe8f0ff, 0.5); P.pool(p.x, p.z - 9, 7, 0xe8f0ff, 0.4); P.pool(p.x, p.z + 9, 7, 0xe8f0ff, 0.4); }
       // clutter along the front
       const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pm);
-      { const p = at(-11.5, 5.1); K.box(M.paint, 1.6, 0.95, 0.8, p.x, 0, p.z, { ry: PI / 2, c: 0xf2f4f6, r: 0.06 }); K.box(M.paint, 1.64, 0.08, 0.84, p.x, 0.95, p.z, { ry: PI / 2, c: 0x2a6fd0 }); B.sign(M4(p.x + 0.42, 0, p.z, PI / 2), 'ice', 0, 0.75, 0, 0.9, { board: false }); col(p.x, p.z, 0.9, 1.7, 0); }
-      { const p = at(-6, 5.2); P.crates(p.x, p.z, 4); P.crates(p.x, p.z + 0.6, 2); } { const p = at(3.5, 5.4); P.bench(p.x, p.z, PI / 2, 1.6); } { const p = at(6.6, 5.2); P.gasBottles(p.x, p.z, 3); }
-      for (const lx of [-3.5, 1, 9.5, 12.3]) { const p = at(lx, 5.3); P.pot(p.x, p.z, 1.3); }
+      { const p = at(3.5, 5.4); P.bench(p.x, p.z, PI / 2, 1.6); } { const p = at(6.6, 5.2); P.gasBottles(p.x, p.z, 3); }
+      for (const lx of [2.4, 9.5, 12.3]) { const p = at(lx, 5.3); P.pot(p.x, p.z, 1.3); }
       { const p = at(12.4, 6.4); P.bin(p.x, p.z, PI / 2, 0x2f7a3a); P.bin(p.x, p.z - 0.75, PI / 2, 0xf2c21b); }
       P.car(-33.4, -312.4, 0.02, 'sedan', 0x8a7a66); P.scooter(-35, -294.3, PI / 2 + 0.2, 0x2a62b8); P.scooter(-35, -293.2, PI / 2 + 0.1, 0x1e1e22);
+    }
+    // ---- Ik & Im's house: two-tier teak tower on the lot, veranda in front, white work bay with two pits beside it ----
+    {
+      const Pt = M4(-41.2, 0, -290.5, PI / 2), DK = 0x6a3f2a, DK2 = 0x4e2c1c, TILE = 0xa39c90;
+      W.ikim = { x: -36.5, z: -291 };
+      K.wall(M.teak, 4.4, 4.5, 6.6, 0, 0, 0, { P: Pt, c: DK, g: 0.3 }); B.row(Pt, 4.4, 3.3, 0.25, ['teakOpen'], 2.7, { maxW: 3.2 });
+      K.box(M.teak, 4.5, 2.8, 6.7, 0, 4.5, 0, { P: Pt, c: DK }); K.box(M.teak, 4.7, 0.16, 6.9, 0, 4.45, 0, { P: Pt, c: DK2 });
+      B.row(Pt, 4.4, 3.35, 4.5, ['shutterOpen', 'shutterOpen'], 2.7, { trim: 0x2f5a44 });
+      for (const q of [-1, 1]) B.row(M4(0, 0, 0, q * PI / 2, Pt), 6.4, 2.25, 4.5, ['shutter', 'shutter'], 2.7, { trim: 0x2f5a44 });
+      B.gable(M4(0, 7.3, 0, PI / 2, Pt), 6.8, 4.5, 1.7, 0.75, M.corr, TILE, M.teak, DK, { barge: DK2 });
+      B.gable(M4(0, 8.35, -0.3, PI / 2, Pt), 4.6, 2.4, 1.6, 0.6, M.corr, TILE, M.teak, DK, { barge: DK2 });
+      // veranda: raised boards, tiled lean-to, warm lamps, plants
+      K.box(M.teak, 4.8, 0.32, 2.5, 0, 0, 4.5, { P: Pt, c: 0x8a5a3c }); for (const i of [0, 1]) K.box(M.teak, 1.5, 0.16 * (2 - i), 0.32, 0, 0, 5.9 + i * 0.3, { P: Pt, c: DK2 });
+      B.awning(M4(0, 4.4, 3.3, 0, Pt), 5.2, 2.7, 1.3, M.corr, TILE, { posts: 3, postH: 4.4, pc: DK2 });
+      B.sign(Pt, 'ikim', 0, 2.95, 5.75, 1.7, { bc: 0x3a2416, lit: true });
+      for (const lx of [-1.4, 1.4]) P.lampBall('warm', 0.08, lx, 2.5, 5.0, { P: Pt });
+      const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pt);
+      { const p = at(0, 5); P.pool(p.x, p.z, 6, 0xffb060, 0.85); W.spots.push({ x: p.x, y: 2.4, z: p.z, c: 0xffc27a, i: 24, d: 15, pri: 1 }); }
+      { const a = at(-2.6, 6.5), b = at(-1.1, 6.5); P.potRow(a.x, a.z, b.x, b.z, 3, 1.3); const c = at(1.3, 6.5), d = at(2.7, 6.5); P.potRow(c.x, c.z, d.x, d.z, 3, 1.3); const e = at(2.9, 5.6); P.jar(e.x, e.z, 1.2); }
+      { const e = at(-4.2, 3.5), f = at(-3.8, -2.5); P.palm(e.x, e.z, 7); P.banana(f.x, f.z, 1.2); }
+      col(-40.2, -290.5, 9, 4.8, 0);
+      // white work bay between the house and the shop, open to the forecourt
+      const Pb = M4(-40.6, 0, -297.2, PI / 2);
+      K.wall(M.plaster, 8.8, 6.6, 0.2, 0, 0, -4.4, { P: Pb, c: 0xf1ece0 }); for (const q of [-1, 1]) { K.wall(M.plaster, 0.22, 6.6, 8.8, q * 4.3, 0, 0, { P: Pb, c: 0xf1ece0 }); K.box(M.plaster, 0.4, 6.6, 0.4, q * 4.2, 0, 4.4, { P: Pb, c: 0xf6f2e8 }); }
+      K.box(M.plaster, 8.8, 0.18, 9.0, 0, 6.6, 0, { P: Pb, c: 0xe4ded0 }); K.box(M.plaster, 8.8, 2.4, 0.2, 0, 4.2, 4.45, { P: Pb, c: 0xf1ece0 });
+      K.box(M.paint, 8.6, 1.0, 0.12, 0, 5.4, 4.6, { P: Pb, c: YEL }); K.box(M.paint, 8.6, 0.12, 0.13, 0, 5.3, 4.61, { P: Pb, c: RED }); B.sign(Pb, 'oil', 0, 5.9, 4.68, 4.2, { board: false, lit: true });
+      for (let i = 0; i < 6; i++) K.box(M.paint, 0.42, 0.42, 0.05, -3.4 + i * 1.36, 4.5, 4.58, { P: Pb, c: [0x2f9a56, 0x2a62b8, 0xd8d2c4, 0xc8402a, 0xe8b82a, 0xd8d2c4][i] });
+      for (const lx of [-1.9, 1.9]) { K.box(M.paint, 1.1, 0.03, 5.2, lx, 0, 0.6, { P: Pb, c: 0x0c0a09 }); for (const q of [-1, 1]) K.box(M.paint, 0.12, 0.06, 5.4, lx + q * 0.61, 0, 0.6, { P: Pb, c: 0xe8b82a }); } // mechanics' pits
+      const ab = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pb);
+      { const p = ab(-3.4, -3.4); P.barrel(p.x, p.z, 0x2a5fa8); P.barrel(p.x + 0.7, p.z, RED); const t = ab(3.4, -3.2); P.tyres(t.x, t.z, 4); }
+      for (const lx of [-2, 2]) P.lampBox('white', 1.2, 0.05, 0.14, lx, 4.1, 0.5, { P: Pb });
+      { const p = ab(0, 4); P.pool(p.x, p.z, 7, 0xe8f0ff, 0.5); }
+      col(-40.6, -297.2, 9, 8.8, 0);
     }
     // ---- oil-change shed (north... south end of the lot) ----
     {
@@ -340,10 +372,10 @@ export function buildPlaces(W) {
     W.zones.push({ x: zc.x, z: zc.z, hw: 13, hd: 7, ry: zc.face });
   }
 
-  /* ================= Ik & Im's house: dark teak, lace eaves, orange tarps, green banner ================= */
+  /* ================= old teak shophouse on Mahawong: dark teak, lace eaves, orange tarps, green banner ================= */
   {
     const h0 = W.mwNear(-53, -354, 11.3), ry = h0.face, x = h0.x, z = h0.z;
-    W.ikim = { x, z };
+    W.teakShop = { x, z };
     const Pm = M4(x, 0, z, ry), DT = 0x7a5438, DT2 = 0x8a6040;
     K.box(M.conc, 10.4, 0.12, 13.6, 0, 0, 1.4, { P: Pm, c: 0xc8c0b0 });
     // ground storey: teak boards, open shop front
@@ -367,7 +399,6 @@ export function buildPlaces(W) {
     for (const cx of [-2.4, 2.4]) { const g = new THREE.PlaneGeometry(4.3, 0.95, 6, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 2.6 + cx) * 0.05); g.computeVertexNormals(); K.add(g, M.fabric, M4(cx, 1.96, 7.72, 0, Pm), 0xf07226); K.cyl(M.fabric, 0.07, 0.07, 4.3, cx - 2.15, 1.46, 7.72, { P: Pm, rz: -PI / 2, n: 6, c: 0xe0661e }); }
     B.sign(Pm, 'noodle', 0, 0.98, 7.82, 5.6, { board: false });
     for (const cx of [-4.7, 0, 4.7]) K.box(M.teak, 0.08, 0.95, 0.08, cx, 0.1, 7.78, { P: Pm, c: 0x5a3a24 });
-    B.sign(Pm, 'ikim', 0, 3.98, 5.22, 1.8, { bc: 0x3a2416 });
     // noodle shop under the awning: tables, stools, cart, hanging bulbs
     const at = (lx, lz) => V(lx, 0, lz).applyMatrix4(Pm);
     for (const [lx, lz] of [[-2.9, 6.1], [0.4, 6.3], [-1.2, 5.2]]) { const p = at(lx, lz); P.table(p.x, p.z, ry + rnd(-0.1, 0.1), 1.2, 0.7); for (const [ox, oz] of [[-0.4, 0.6], [0.4, 0.6], [-0.4, -0.6], [0.4, -0.6]]) { const q = at(lx + ox, lz + oz); P.stool(q.x, q.z, pick([0xc8322a, 0x2a62b8, 0xc8322a])); } }

@@ -1,5 +1,5 @@
 // The test street: Phakong Road north from Wat Hua Khuang to the petrol station at the
-// Mahawong Road junction, the start of Mahawong both ways and Ik & Im's teak house.
+// Mahawong Road junction, the start of Mahawong both ways; Ik & Im's teak house is on the station lot.
 // World coordinates match the mockup survey (X east, Z south, metres).
 import * as THREE from 'three';
 import { makeKit, M4, mulberry, obbHit } from './kit.js';
@@ -335,7 +335,7 @@ export function buildStreet(ctx) {
     { const a = near(west, -8, -330), b = mwN[mwN.length - 1], c = mwE[0]; K.cable(M.wire, V3(a.x, 7, a.z), V3(b.x, 6.8, b.z), 0.6, 0.02, 7); K.cable(M.wire, V3(a.x, 5.4, a.z), V3(b.x, 5.3, b.z), 0.8, 0.03, 7); K.cable(M.wire, V3(b.x, 6.8, b.z), V3(c.x, 6.8, c.z), 0.7, 0.02, 8); const e = east[east.length - 1]; K.cable(M.wire, V3(e.x, 6.6, e.z), V3(c.x, 6.8, c.z), 0.5, 0.02, 7); }
     for (const [x, y, z] of [[-16, 5.6, -214], [-17, 5.6, -238], [-14.2, 5.4, -252], [-36, 4.6, -292], [-36, 4.6, -306], [-16, 5.2, -209]]) P.drop(near(west, x, z), x, y, z);
     for (const [x, y, z] of [[9.1, 5.6, -304], [9.1, 5.6, -318], [17, 4.6, -220], [23, 5.4, -176]]) P.drop(near(east, x, z), x, y, z);
-    if (W.ikim) { const p = near(mwN, W.ikim.x, W.ikim.z); P.drop(p, W.ikim.x + 2, 5.9, W.ikim.z - 4); }
+    if (W.teakShop) { const p = near(mwN, W.teakShop.x, W.teakShop.z); P.drop(p, W.teakShop.x + 2, 5.9, W.teakShop.z - 4); }
   }
 
   /* ---------------- background fill: rows behind and beyond, scattered houses, trees ---------------- */
@@ -447,7 +447,7 @@ export function buildStreet(ctx) {
       { name: 'Phu Payak Café', thai: 'ภูพยัคฆ์ คาเฟ่', x: -13, z: -255, r: 11 },
       { name: 'Petrol station · Phakong Road', thai: 'ปั๊มน้ำมัน · ถนนผากอง', x: -24, z: -299, r: 19 },
       { name: 'Mahawong Road', thai: 'ถนนมหาวงศ์', x: JX, z: JZ, r: 12 },
-      { name: 'Ik & Im’s house', thai: 'ถนนมหาวงศ์', x: W.ikim.x, z: W.ikim.z, r: 15 },
+      { name: 'Ik & Im’s house', thai: 'บ้านอิ๊กกับอิม', x: W.ikim.x, z: W.ikim.z, r: 9 },
     ].concat(...segOut.map((o) => o.pois || [])),
     update(dt) { update(dt); for (const o of segOut) o.update?.(dt); },
   };

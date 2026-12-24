@@ -1,4 +1,4 @@
-// Route 2, segment A — Mahawong Road from Ik & Im's (x -66) west to x -200.
+// Route 2, segment A — Mahawong Road from the teak shophouse (x -66) west to x -200.
 // Surveyed from Street View (Apr 2024) + satellite; log in nan/survey/route2/segA.md.
 // Everything is placed road-relative: at(st, d, side) = station st (x on the Mahawong centreline),
 // d metres from the centreline, side -1 north / +1 south, local +z facing the road.
