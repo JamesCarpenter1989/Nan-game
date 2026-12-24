@@ -33,8 +33,9 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 const env = createEnvironment(ctx);
 env.setHour(9);
 const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', dev: Q.has('dev'), low: LOW, progress: (t) => { const p = $('pct'); if (p) p.textContent = Math.round(t * 100) + '%'; } });
-const bike = createBike(ctx);
-const rider = createRider(ctx);
+const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
+const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
+const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
 scene.add(bike.group);
 const sp = street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
@@ -114,7 +115,9 @@ let camHeading = bike.state.heading;
 let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
 const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
 const outfitsEl = $('outfits');
+const READY = ['denim', 'doubledenim', 'sage', 'vest', 'cardigan']; // outfits rebuilt so far for the realistic rider
 for (const o of rider.outfits) {
+  if (P2 && !READY.includes(o.id)) continue;
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = o.name; b.dataset.id = o.id;
   b.onclick = () => { rider.setOutfit(o.id); markOutfit(o.id); };
   outfitsEl.appendChild(b);

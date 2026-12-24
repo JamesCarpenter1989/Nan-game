@@ -14,3 +14,5 @@ three.js r188 and its KTX2Loader, meshopt decoder, Basis transcoder (MIT / Apach
 
 Everything else (buildings, vehicles, signs, trees, light) was modelled or computed for this game.
 Google Street View was used only as visual reference; no Google imagery is included.
+
+Rider: body shape derived from the MakeHuman base mesh (CC0). Motorbike, clothes, gloves and hair modelled for this game.
