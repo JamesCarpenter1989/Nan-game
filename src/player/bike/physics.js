@@ -26,49 +26,7 @@ export function createPhysics(state) {
     step,
   };
 
-  // Push a circle out of an oriented box. Returns true on contact and writes the normal into nrm.
-  const nrm = { x: 0, z: 0, d: 0 };
-  function circleBox(cx, cz, r, b) {
-    const dx = cx - b.x, dz = cz - b.z;
-    const reach = b.hw + b.hd + r;
-    if (dx > reach || dx < -reach || dz > reach || dz < -reach) return false;
-    const c = Math.cos(b.ry || 0), s = Math.sin(b.ry || 0);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;      // world -> box local
-    const qx = clamp(lx, -b.hw, b.hw), qz = clamp(lz, -b.hd, b.hd);
-    let nx = lx - qx, nz = lz - qz, d2 = nx * nx + nz * nz, pen;
-    if (d2 > r * r) return false;
-    if (d2 > 1e-10) { const d = Math.sqrt(d2); nx /= d; nz /= d; pen = r - d; }
-    else { // centre is inside the box: leave by the nearest face
-      const ex = b.hw - Math.abs(lx), ez = b.hd - Math.abs(lz);
-      if (ex < ez) { nx = lx < 0 ? -1 : 1; nz = 0; pen = ex + r; } else { nx = 0; nz = lz < 0 ? -1 : 1; pen = ez + r; }
-    }
-    nrm.x = nx * c + nz * s; nrm.z = -nx * s + nz * c; nrm.d = pen;   // box local -> world
-    return true;
-  }
-
-  // Remove the velocity component going into a surface with outward normal (nx, nz).
-  function absorb(nx, nz, front, dt, steerIn) {
-    const fx = -Math.sin(state.heading), fz = -Math.cos(state.heading);
-    const fn = fx * nx + fz * nz;                 // < 0 : nose points into the wall
-    const into = state.speed * fn;
-    if (into < 0) {
-      state.speed *= 1 - fn * fn;
-      if (Math.abs(state.speed) < 0.25 && fn * fn > 0.6) state.speed = 0;
-      p.hit = Math.max(p.hit, Math.min(1, -into / 4));
-    }
-    if (state.speed >= 0 && fn < 0) {
-      if (fn > -0.96) {
-        // glancing: swing the nose along the wall so the bike slides instead of sticking
-        const tx = fx - fn * nx, tz = fz - fn * nz;
-        const dh = wrap(Math.atan2(-tx, -tz) - state.heading);
-        const lim = (1.2 + Math.abs(state.speed) * 0.5 + p.thr * 2) * dt;
-        state.heading += clamp(dh, -lim, lim);
-      } else if (front && p.thr > 0.1 && Math.abs(steerIn) > 0.1) {
-        // nose-on and pushing: let the rider paddle the front round
-        state.heading -= steerIn * 1.4 * dt;
-      }
-    }
-  }
+  const contact = createContact(state, p, T);
 
   function step(dt, input, bounds, colliders) {
     if (!(dt > 0)) return;
@@ -116,8 +74,62 @@ export function createPhysics(state) {
     state.x -= Math.sin(state.heading) * v * dt;
     state.z -= Math.cos(state.heading) * v * dt;
 
+    contact(dt, sIn, bounds, colliders);
+  }
+  return p;
+}
+
+// Contact with walls, cars and the edge of the world. Shared by this model and the geared one (src/player2/ride.js).
+// p.hit 0..1 is how hard the bike was stopped this step; p.into is that speed in m/s (solid things only).
+export function createContact(state, p, T) {
+  // Push a circle out of an oriented box. Returns true on contact and writes the normal into nrm.
+  const nrm = { x: 0, z: 0, d: 0 };
+  function circleBox(cx, cz, r, b) {
+    const dx = cx - b.x, dz = cz - b.z;
+    const reach = b.hw + b.hd + r;
+    if (dx > reach || dx < -reach || dz > reach || dz < -reach) return false;
+    const c = Math.cos(b.ry || 0), s = Math.sin(b.ry || 0);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;      // world -> box local
+    const qx = clamp(lx, -b.hw, b.hw), qz = clamp(lz, -b.hd, b.hd);
+    let nx = lx - qx, nz = lz - qz, d2 = nx * nx + nz * nz, pen;
+    if (d2 > r * r) return false;
+    if (d2 > 1e-10) { const d = Math.sqrt(d2); nx /= d; nz /= d; pen = r - d; }
+    else { // centre is inside the box: leave by the nearest face
+      const ex = b.hw - Math.abs(lx), ez = b.hd - Math.abs(lz);
+      if (ex < ez) { nx = lx < 0 ? -1 : 1; nz = 0; pen = ex + r; } else { nx = 0; nz = lz < 0 ? -1 : 1; pen = ez + r; }
+    }
+    nrm.x = nx * c + nz * s; nrm.z = -nx * s + nz * c; nrm.d = pen;   // box local -> world
+    return true;
+  }
+
+  // Remove the velocity component going into a surface with outward normal (nx, nz).
+  function absorb(nx, nz, front, dt, steerIn) {
+    const fx = -Math.sin(state.heading), fz = -Math.cos(state.heading);
+    const fn = fx * nx + fz * nz;                 // < 0 : nose points into the wall
+    const into = state.speed * fn;
+    if (into < 0) {
+      state.speed *= 1 - fn * fn;
+      if (Math.abs(state.speed) < 0.25 && fn * fn > 0.6) state.speed = 0;
+      p.hit = Math.max(p.hit, Math.min(1, -into / 4)); if (solid) p.into = Math.max(p.into || 0, -into);
+    }
+    if (state.speed >= 0 && fn < 0) {
+      if (fn > -0.96) {
+        // glancing: swing the nose along the wall so the bike slides instead of sticking
+        const tx = fx - fn * nx, tz = fz - fn * nz;
+        const dh = wrap(Math.atan2(-tx, -tz) - state.heading);
+        const lim = (1.2 + Math.abs(state.speed) * 0.5 + p.thr * 2) * dt;
+        state.heading += clamp(dh, -lim, lim);
+      } else if (front && p.thr > 0.1 && Math.abs(steerIn) > 0.1) {
+        // nose-on and pushing: let the rider paddle the front round
+        state.heading -= steerIn * 1.4 * dt;
+      }
+    }
+  }
+
+  let solid = false;
+  return function contact(dt, sIn, bounds, colliders) {
     // --- collisions ---
-    p.hit = 0;
+    p.hit = 0; p.into = 0; solid = true;
     if (colliders && colliders.length) {
       for (let it = 0; it < 3; it++) {
         let any = false;
@@ -134,6 +146,7 @@ export function createPhysics(state) {
         if (!any) break;
       }
     }
+    solid = false;
     // --- world bounds ---
     if (bounds) {
       const m = T.rBody;
@@ -142,6 +155,5 @@ export function createPhysics(state) {
       if (state.z < bounds.minZ + m) { state.z = bounds.minZ + m; absorb(0, 1, true, dt, sIn); }
       else if (state.z > bounds.maxZ - m) { state.z = bounds.maxZ - m; absorb(0, -1, true, dt, sIn); }
     }
-  }
-  return p;
+  };
 }

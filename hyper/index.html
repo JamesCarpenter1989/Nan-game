@@ -13,19 +13,42 @@
   html,body { margin:0; height:100%; overflow:hidden; background:#1a1410; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); touch-action:none; user-select:none; -webkit-user-select:none; }
   canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
   .hud { position:fixed; z-index:5; }
-  #top { top:max(10px,env(safe-area-inset-top)); left:12px; right:12px; display:flex; gap:8px; align-items:center; pointer-events:none; }
   .pill { pointer-events:auto; background:var(--glass); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:1px solid rgba(255,235,200,.18); border-radius:999px; padding:8px 14px; font-size:14px; line-height:1; }
-  #clock { font-variant-numeric:tabular-nums; font-weight:600; letter-spacing:.02em; }
-  #place { margin-left:auto; font-size:13px; opacity:.9; max-width:48vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   button.pill { color:var(--ink); cursor:pointer; font:inherit; font-size:14px; }
-  #fps { left:12px; top:calc(max(10px,env(safe-area-inset-top)) + 42px); font-size:12px; padding:6px 10px; font-variant-numeric:tabular-nums; }
-  #timebar { top:calc(max(10px,env(safe-area-inset-top)) + 78px); left:12px; right:12px; display:none; }
+  /* riding screen: only the marks themselves, no boxes. --m side margin, --t top line, --b bottom line */
+  :root { --m:max(16px,env(safe-area-inset-left),env(safe-area-inset-right)); --t:max(18px,calc(env(safe-area-inset-top) + 8px)); --b:max(8px,env(safe-area-inset-bottom)); }
+  .bare { background:none; border:0; padding:12px; margin:-12px; color:#fffaf0; font:600 14px/1 inherit; font-family:inherit; text-shadow:0 1px 3px rgba(18,14,10,.75),0 0 2px rgba(18,14,10,.5); cursor:pointer; font-variant-numeric:tabular-nums; }
+  #clock { left:var(--m); top:calc(var(--t) + 12px); font-size:14px; font-weight:600; }
+  #fps { left:var(--m); top:calc(var(--t) + 36px); font-size:11px; display:none; }
+  #fps.on { display:block; }
+  #dots { right:var(--m); top:calc(var(--t) + 8px); padding:14px 16px; margin:-14px -10px; }
+  #dots i { display:block; width:5.2px; height:5.2px; border-radius:50%; background:#fffaf0; margin:1.8px 0; box-shadow:0 0 3px rgba(18,14,10,.7); }
+  #menu { right:var(--m); top:calc(var(--t) + 40px); display:none; flex-direction:column; gap:8px; align-items:stretch; z-index:8; }
+  #menu.on { display:flex; } #menu .pill { text-align:left; padding:11px 16px; }
+  #menu .where { font-size:12px; opacity:.9; text-align:right; padding:0 6px 2px; text-shadow:0 1px 4px rgba(0,0,0,.8); }
+  #ctl svg { position:fixed; z-index:5; pointer-events:none; will-change:transform; overflow:visible; font-family:"Avenir Next","Nunito Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  #ctl text { font-variant-numeric:tabular-nums; }
+  .zone { position:fixed; z-index:4; touch-action:none; }
+  #zSteer, #zGear { left:0; width:min(46vw,330px); } #zThr, #zBrake { right:0; width:min(46vw,330px); }
+  #zGear, #zBrake { bottom:0; }
+  #cSpeed { left:calc(50% - 74px); top:var(--t); }
+  #cSteer { left:calc(var(--m) - 8px); } #cGear { left:calc(var(--m) + 26px); } #cThr { right:calc(var(--m) + 10px); } #cBrake { right:calc(var(--m) + 12px); }
+  #zGear { height:calc(var(--b) + 176px); } #zSteer { bottom:calc(var(--b) + 176px); height:min(300px,34vh); }
+  #zBrake { height:calc(var(--b) + 122px); } #zThr { bottom:calc(var(--b) + 122px); height:min(370px,42vh); }
+  #cSteer { bottom:calc(var(--b) + 194px); } #cGear { bottom:calc(var(--b) + 40px); } #cThr { bottom:calc(var(--b) + 124px); } #cBrake { bottom:calc(var(--b) + 56px); }
+  .hint { position:fixed; z-index:5; pointer-events:none; font-size:11.5px; font-weight:600; color:#fffaf0; text-shadow:0 1px 3px rgba(18,14,10,.85),0 0 2px rgba(18,14,10,.6); transition:opacity .7s; white-space:nowrap; }
+  .hint.off { opacity:0; }
+  #h_steer { left:var(--m); bottom:calc(var(--b) + 268px); } #h_gear { left:var(--m); bottom:calc(var(--b) + 14px); } #h_thr { right:var(--m); bottom:calc(var(--b) + 252px); } #h_brake { right:calc(var(--m) + 34px); bottom:calc(var(--b) + 34px); }
+  @media (orientation:landscape) {
+    :root { --m:max(34px,calc(env(safe-area-inset-left) + 6px),calc(env(safe-area-inset-right) + 6px)); --t:max(8px,env(safe-area-inset-top)); }
+    #cSteer { bottom:calc(var(--b) + 178px); } #cGear { bottom:calc(var(--b) + 24px); } #cThr { bottom:calc(var(--b) + 106px); } #cBrake { bottom:calc(var(--b) + 38px); }
+    #zGear { height:calc(var(--b) + 160px); } #zSteer { bottom:calc(var(--b) + 160px); height:min(220px,42vh); } #zBrake { height:calc(var(--b) + 104px); } #zThr { bottom:calc(var(--b) + 104px); height:min(260px,58vh); }
+    #h_steer { bottom:calc(var(--b) + 250px); } #h_gear { bottom:calc(var(--b) + 2px); } #h_thr { bottom:calc(var(--b) + 232px); } #h_brake { bottom:calc(var(--b) + 18px); }
+  }
+  #timebar { top:calc(var(--t) + 104px); left:12px; right:12px; display:none; z-index:8; }
   #timebar.on { display:flex; gap:10px; align-items:center; }
   #timebar input { flex:1; accent-color:var(--gold); }
-  #joy { left:max(18px,env(safe-area-inset-left)); bottom:max(22px,env(safe-area-inset-bottom)); width:150px; height:150px; border-radius:50%; background:radial-gradient(circle,rgba(255,240,215,.10),rgba(255,240,215,.04)); border:1.5px solid rgba(255,235,200,.25); }
-  #knob { position:absolute; left:50%; top:50%; width:62px; height:62px; margin:-31px 0 0 -31px; border-radius:50%; background:rgba(255,240,215,.32); border:1.5px solid rgba(255,240,215,.55); }
-  #right { right:max(16px,env(safe-area-inset-right)); bottom:max(26px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; align-items:flex-end; }
-  #toast { left:50%; top:22%; transform:translateX(-50%); text-align:center; opacity:0; transition:opacity .6s; pointer-events:none; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  #toast { left:50%; top:max(22%,calc(var(--t) + 108px)); transform:translateX(-50%); text-align:center; opacity:0; transition:opacity .6s; pointer-events:none; text-shadow:0 2px 12px rgba(0,0,0,.6); }
   #toast.on { opacity:1; }
   #toast .th { font-size:15px; color:var(--gold); }
   #toast .en { font-size:22px; font-weight:650; margin-top:2px; }
@@ -39,7 +62,7 @@
   #load .t { font-size:42px; letter-spacing:.06em; font-weight:300; }
   #load .s { margin-top:8px; opacity:.7; font-size:14px; }
   #err { position:fixed; left:10px; right:10px; bottom:10px; z-index:10; background:#5a1a12; color:#fff; padding:10px; font:12px monospace; white-space:pre-wrap; display:none; border-radius:8px; }
-  body.viewer #joy, body.viewer #right .ride { display:none; }
+  body.viewer #ctl, body.viewer #menu .ride { display:none; }
   body.viewer #toast { top:9%; }
 </style>
 <script type="importmap">
@@ -49,18 +72,18 @@
 <body>
 <canvas id="c"></canvas>
 <div id="load"><div class="t">น่าน · Nan</div><div class="s">Loading the street… <span id="pct"></span></div></div>
-<div id="top" class="hud">
-  <button id="clock" class="pill">09:00</button>
-  <div id="place" class="pill">Mahawong Road</div>
-</div>
-<button id="fps" class="pill hud">– FPS</button>
-<div id="timebar" class="hud"><span class="pill">Time</span><input id="tod" type="range" min="5" max="23.9" step="0.05" value="9"></div>
-<div id="joy" class="hud"><div id="knob"></div></div>
-<div id="right" class="hud">
-  <button id="wardBtn" class="pill">👕 Wardrobe</button>
-  <button id="muteBtn" class="pill" aria-label="Sound on or off">🔊</button>
+<button id="clock" class="hud bare">09:00</button>
+<button id="fps" class="hud bare">– FPS</button>
+<button id="dots" class="hud bare" aria-label="Menu"><i></i><i></i><i></i></button>
+<div id="menu" class="hud">
+  <div class="where" id="place">Nan</div>
   <button id="camBtn" class="pill ride">🎥 Camera</button>
+  <button id="wardBtn" class="pill">👕 Wardrobe</button>
+  <button id="muteBtn" class="pill">🔊 Sound on</button>
+  <button id="timeBtn" class="pill">🕘 Time of day</button>
+  <button id="fpsBtn" class="pill">📈 Show FPS</button>
 </div>
+<div id="timebar" class="hud"><span class="pill">Time</span><input id="tod" type="range" min="5" max="23.9" step="0.05" value="9"></div>
 <div id="toast" class="hud"><div class="th"></div><div class="en"></div></div>
 <div id="wardrobe" class="hud"><h3>What are you wearing today?</h3><div id="outfits"></div><div style="margin-top:10px"><button id="rideBtn" class="pill">🏍️ Ride</button></div></div>
 <div id="err"></div>

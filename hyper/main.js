@@ -1,6 +1,7 @@
 // Realism test: the station corner and Ik & Im's house. Same bike, rider, controls and sky as the game (../src); own world.
 import * as THREE from 'three';
 import { createCtx } from '../src/core/ctx.js';
+import { createControls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -34,7 +35,7 @@ const env = createEnvironment(ctx);
 env.setHour(9);
 const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', dev: Q.has('dev'), low: LOW, progress: (t) => { const p = $('pct'); if (p) p.textContent = Math.round(t * 100) + '%'; } });
 const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
-const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
+const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
 const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
 scene.add(bike.group);
 const sp = street.spawn;
@@ -57,7 +58,9 @@ function setHour(h, fromSlider) {
   hour = h; env.setHour(h); $('clock').textContent = fmt(h); $('tod').value = h;
 }
 setHour(hour);
-$('clock').onclick = () => $('timebar').classList.toggle('on');
+$('clock').onclick = $('timeBtn').onclick = () => { $('timebar').classList.toggle('on'); menu(false); };
+function menu(on = !$('menu').classList.contains('on')) { $('menu').classList.toggle('on', on); }
+$('dots').onclick = () => menu();
 $('tod').oninput = (e) => { clockPaused = true; setHour(+e.target.value, true); };
 
 // ---------- toasts / places ----------
@@ -69,40 +72,18 @@ const input = { throttle: 0, brake: 0, steer: 0 };
 const keys = {};
 addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; startSound(); });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
-const joy = $('joy'), knob = $('knob'); let joyId = null, jx = 0, jy = 0;
-function joyMove(e) {
-  const r = joy.getBoundingClientRect(), R = r.width / 2;
-  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
-  if (d > R) { dx *= R / d; dy *= R / d; }
-  jx = dx / R; jy = dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
-}
-joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(joyId); joyMove(e); startSound(); });
-joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
-const joyEnd = (e) => { if (e.pointerId !== joyId) return; joyId = null; jx = jy = 0; knob.style.transform = ''; };
-joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
 let soundOn = false;
 function startSound() { if (!soundOn && bike.sound) { soundOn = true; try { bike.sound.start(); } catch (e) { console.warn(e); } } }
-function readInput() {
-  const k = (a) => a.some((x) => keys[x]);
-  // Point-where-to-go: the joystick points at a direction on screen; the bike steers
-  // towards it and pushing further goes faster. Letting go rolls gently to a stop.
-  let t = 0, b = 0, s = 0;
-  const mag = Math.min(1, Math.hypot(jx, jy));
-  if (mag > 0.15) {
-    const a = Math.atan2(jx, -jy);                       // 0 = screen up, + = right
-    const want = camHeading - a;                         // world heading the player points at
-    let d = want - bike.state.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
-    s = Math.max(-1, Math.min(1, -d * 1.8));
-    const fwd = Math.cos(d);
-    if (fwd < -0.4 && bike.state.speed > 5) { b = 0.7 * mag; t = 0; }   // pointing behind at speed: slow down to turn
-    else t = mag * Math.max(0.22, (fwd + 1) / 2);                       // turning slows you a little
-  } else if (joyId !== null || !Object.values(keys).some(Boolean)) b = 0.18;
-  if (k(['w', 'arrowup'])) t = 1;
-  if (k(['s', 'arrowdown'])) b = 1;
-  if (k(['a', 'arrowleft'])) s = -1;
-  if (k(['d', 'arrowright'])) s = 1;
-  input.throttle = t < 0.12 ? 0 : t; input.brake = b < 0.12 ? 0 : b;
-  input.steer = Math.abs(s) < 0.08 ? 0 : s;
+const phys = bike.physics || {}, geared = !!phys.shift, ctl = createControls({ onTouch: () => { startSound(); menu(false); $('timebar').classList.remove('on'); } });
+ctl.setShift((dir, open) => (geared && mode === 'ride' ? phys.shift(dir, open) : 'end'));
+let neutral = 0, neutralTold = 0, clutchTold = 0, fastTold = 0, wasCrash = 0;
+function readInput(dt) {
+  ctl.read(dt, keys, input);
+  if (ctl.last === 'clutch' && clutchTold < 2 && ctl.st.gearHeld && toastT <= 0) { clutchTold++; toast('', 'Let go of the throttle to change gear'); }
+  if (ctl.last === 'fast' && fastTold < 2 && ctl.st.gearHeld && toastT <= 0) { fastTold++; toast('', 'Too fast for that gear'); }
+  neutral = phys.gear === 0 && input.throttle > 0.3 ? neutral + dt : 0;
+  if (neutral > 1.4 && neutralTold < 3 && toastT <= 0) { neutralTold++; neutral = -4; toast('', 'You’re in neutral. Swipe the gear peg down for 1st'); }
+  if (phys.crashed > 0 && !wasCrash) ctl.buzz([40, 40, 90]); wasCrash = phys.crashed > 0;
 }
 
 // ---------- camera ----------
@@ -128,7 +109,7 @@ function markOutfit(id) { curOutfit = id; for (const b of outfitsEl.children) b.
 markOutfit(curOutfit);
 const standSpot = new THREE.Vector3();
 function setMode(m) {
-  mode = m; document.body.classList.toggle('viewer', m === 'viewer'); $('wardrobe').classList.toggle('on', m === 'viewer');
+  mode = m; menu(false); ctl.release(); document.body.classList.toggle('viewer', m === 'viewer'); $('wardrobe').classList.toggle('on', m === 'viewer');
   if (m === 'viewer') {
     rider.setPose('stand');
     scene.add(rider.group);
@@ -142,7 +123,7 @@ function setMode(m) {
   }
   if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); // full detail only where you can see it
 }
-$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? '🔇' : '🔊'; };
+$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? '🔇 Sound off' : '🔊 Sound on'; };
 $('wardBtn').onclick = () => setMode(mode === 'viewer' ? 'ride' : 'viewer');
 $('rideBtn').onclick = () => setMode('ride');
 let drag = null;
@@ -158,10 +139,11 @@ let fpsAcc = 0, fpsN = 0;
 function frame() {
   timer.update(); const dt = Math.min(timer.getDelta(), 0.05);
   if (!clockPaused) setHour(hour + dt * HOURS_PER_SEC);
-  readInput();
+  readInput(dt);
   const s = bike.state;
   if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
-  rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean });
+  rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0 });
+  if (mode === 'ride') ctl.draw(dt, phys, s.speed, input);
   street.update?.(dt);
   for (const f of ctx.updaters) f(dt, ctx);
 
@@ -172,7 +154,7 @@ function frame() {
     camHeading += dh * Math.min(1, dt * 3.2);
     const gy = bike.group.position.y;   // the chase camera rides the terrain with the bike
     tmp.set(s.x + Math.sin(camHeading) * c.d, 0, s.z + Math.cos(camHeading) * c.d); tmp.y = c.h + Math.max(gy, ctx.heightAt(tmp.x, tmp.z));
-    camPos.lerp(tmp, camPos.lengthSq() ? Math.min(1, dt * 6) : 1);
+    camPos.lerp(tmp, camPos.lengthSq() ? 1 - Math.exp(-dt * (6 + Math.abs(s.speed) * 0.35)) : 1);   // keeps up when you do
     camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
   } else {
@@ -195,8 +177,8 @@ function frame() {
 }
 { const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(frame);
-{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + 'saver ' + p.level : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? '📈 Hide FPS' : '📈 Show FPS'; try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => { show(!el.classList.contains('on')); menu(false); }; try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + 'saver ' + p.level : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
 
 // test hooks
-window.nan = { joy: (x, y) => { jx = x; jy = y; joyId = 1; }, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

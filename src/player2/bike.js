@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createPhysics, TUNE } from '../player/bike/physics.js';
+import { createPhysics, TUNE as TUNE0 } from '../player/bike/physics.js';
+import { createRide, RIDE } from './ride.js';
 import { createEngineSound } from './sound.js';
 
 const V3 = THREE.Vector3, V = (x, y, z) => new V3(x, y, z), clamp = THREE.MathUtils.clamp;
@@ -192,7 +193,7 @@ export async function loadBike(ctx, o = {}) {
   const gH = glow(0xffe2b0, 0.55, toSteer(hl.clone().setZ(hl.z - 0.03)), steerG), gT = glow(0xff2a14, 0.34, V(0, J.lampY || 0.7265, 1.03), sprung);
 
   /* ---------- state, physics, sound ---------- */
-  const state = { x: 0, z: 0, heading: 0, speed: 0, lean: 0, steer: 0 }, phys = createPhysics(state), engine = createEngineSound();
+  const state = { x: 0, z: 0, heading: 0, speed: 0, lean: 0, steer: 0 }, geared = !!o.ride, TUNE = geared ? RIDE : TUNE0, phys = geared ? createRide(state) : createPhysics(state), engine = createEngineSound();
   let time = 0, pitch = 0, bob = 0, bobV = 0, park = 0, parked = false, brake = 0, kmh = 0;
   const ground = { y: 0, slope: 0, pitch: 0 }, WB = J.zR - J.zF, ax2 = V(0, 0, 0), ax3 = V(0, 0, 0), eul = new THREE.Euler();
   const qFold = new THREE.Quaternion().setFromUnitVectors(V(-0.124, -0.150, -0.042).normalize(), V(-0.03, 0.0, 1).normalize());
@@ -244,7 +245,7 @@ export async function loadBike(ctx, o = {}) {
     syncEnv(); time += dt; const v = state.speed, av = Math.abs(v), n = ctx.env.night || 0; feel(dt);
     park += ((parked && av < 0.15 ? 1 : 0) - park) * (dt > 0 ? 1 - Math.exp(-dt * 5) : 1);
     const lean = state.lean - park * 0.125, steer = state.steer - park * 0.32;
-    group.position.set(state.x, ground.y, state.z); group.rotation.set(ground.pitch, state.heading, -lean); flat.rotation.z = lean;
+    group.position.set(state.x, ground.y, state.z); group.rotation.set(ground.pitch, state.heading + (state.slip || 0), -lean); flat.rotation.z = lean;
     qS.setFromAxisAngle(Y, -steer); steerG.quaternion.copy(qRake).multiply(qS); Ub.uSteer.value = -steer;
     wheelF.rotation.x = (wheelF.rotation.x - v * dt / J.rF) % (Math.PI * 2); wheelR.rotation.x = (wheelR.rotation.x - v * dt / J.rR) % (Math.PI * 2);
     chainS += v * dt / J.rR * 0.0789; setChain();
@@ -272,11 +273,11 @@ export async function loadBike(ctx, o = {}) {
     if (dt > 0) {
       const n = dt > 0.021 ? 2 : 1; for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, ctx.colliders);
       if (state.speed > 0.4 && ground.slope) state.speed = Math.max(0.4, Math.min(TUNE.topSpeed * 1.06, state.speed - 9.81 * 0.55 * ground.slope * dt));
-      engine.update(dt, state.speed, phys.thr);
+      engine.update(dt, state.speed, phys.thr, geared ? phys : null);
     }
     sync(dt);
   }
-  function place(x, z, heading = 0) { state.x = x; state.z = z; state.heading = heading; state.speed = 0; state.lean = 0; state.steer = 0; phys.accel = 0; phys.reversing = false; phys.revT = 0; sync(0); }
+  function place(x, z, heading = 0) { state.x = x; state.z = z; state.heading = heading; state.speed = 0; state.lean = 0; state.steer = 0; phys.accel = 0; phys.reversing = false; phys.revT = 0; phys.reset?.(); sync(0); }
   sync(0);
   return {
     group, state, update, place,

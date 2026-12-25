@@ -76,10 +76,10 @@ export function createPoser(THREE, rig) {
       arm(s, V(S.x + g * (0.083 + br * 0.002), S.y - 0.502, S.z - (s === 'L' ? 0.055 : 0.03) + sw * 0.004), V(g * 0.35, 0, 1), handQ(s, fw, pn)); fingers(s, [[0.12, 0.35, 0.2], [0.2, 0.42, 0.22], [0.26, 0.46, 0.25], [0.3, 0.48, 0.28]], 0.02, [0.05, 0.12, 0.1, 0.1]); }
     rest.forEach((_, i) => follow(i));
   }
-  const grip = {}; let leanA = 0.22;
+  const grip = {}, XAX = V(1, 0, 0); let leanA = 0.22;
   // where the wrist must be so that the palm sits on the grip
-  function gripWrist(s, g) {
-    const x = s === 'L' ? -1 : 1, fw = V(-x * 0.17, -0.16, -1).normalize(), pn = V(0, -1, 0.12), hq = handQ(s, fw, pn), L = limb[s];
+  function gripWrist(s, g, twist = 0) { // twist: the throttle hand rolls the grip back, knuckles up and wrist down
+    const x = s === 'L' ? -1 : 1, fw = V(-x * 0.17, -0.16, -1).normalize(), pn = V(0, -1, 0.12); if (twist) for (const v of [fw, pn]) v.applyAxisAngle(XAX, twist); const hq = handQ(s, fw, pn), L = limb[s];
     const off = L.knuck.clone().multiplyScalar(0.86).addScaledVector(L.pn, 0.0345).applyQuaternion(hq); return { hq, w: g.clone().sub(off) };
   }
   const rideTorso = (an, st, lean) => {
@@ -94,11 +94,11 @@ export function createPoser(THREE, rig) {
   }
   function ride(an, st) {
     set.fill(0); rideTorso(an, st, leanA + (st.speed01 || 0) * 0.05);
-    for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1, G = gripWrist(s, an['grip' + s]);
+    for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1, G = gripWrist(s, an['grip' + s], s === 'R' ? (st.twist || 0) * 0.5 : 0);
       arm(s, G.w, V(g * 0.75, -0.75, 0.35), G.hq); fingers(s, [[0.62, 1.12, 0.62], [0.78, 1.22, 0.75], [0.86, 1.25, 0.75], [0.92, 1.2, 0.7]], 0.0, [0.30, 0.55, 0.6, 0.85]);
       const pg = an['peg' + s], f = s === 'L' ? st.foot || 0 : 0; // the ball of the foot rides just ahead of the peg
       const on = V(pg.x + g * 0.012, pg.y + 0.02 + SOLE + R('foot.' + s).y, pg.z + 0.062), dn = V(g * 0.36, R('foot.' + s).y + SOLE + (st.ground || 0), pg.z + 0.03), tg = on.lerp(dn, f); tg.y += Math.sin(Math.PI * f) * 0.05;
-      leg(s, tg, V(g * (0.14 + f * 0.25), 0.25, -1), eul(-0.06 * (1 - f), -g * (0.13 + 0.1 * f), 0)); }
+      leg(s, tg, V(g * (0.14 + f * 0.25), 0.25, -1), eul(-0.06 * (1 - f) + (s === 'L' ? (st.shift || 0) * 0.26 * (1 - f) : -(st.brake || 0) * 0.15), -g * (0.13 + 0.1 * f), 0)); }
     rest.forEach((_, i) => follow(i));
   }
   return { N, ix, rest, parent, P, Q, stand, ride, solveLean, get lean() { return leanA; }, limb };
