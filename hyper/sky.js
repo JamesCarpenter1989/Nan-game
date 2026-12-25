@@ -17,13 +17,17 @@ const float PI_ = 3.14159265;
 vec3 atm(vec3 d, vec3 s, float sl) { float el = max(asin(clamp(d.y, -1.0, 1.0)), 0.0); float v = sqrt(el / (0.5 * PI_)); float ra = acos(clamp(dot(normalize(d.xz + 1e-5), normalize(s.xz)), -1.0, 1.0)) / PI_;
   return texture(tLut, vec3((ra * 32.0 + 0.5) / 33.0, (v * 47.0 + 0.5) / 48.0, sl)).rgb; }
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI_ * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
-vec2 sm3(vec3 p) { p = p * 96.0 + 0.5; vec3 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return texture(tN3, (i + f - 0.5) / 96.0).rg; } // rounds off the noise grid
+uniform float uN; // steps through the cloud: few while the clock is being dragged, many for the finished sky
+// cubic B-spline over the noise grid (8 fetches): round billows, where plain filtering shows the grid as square steps
+vec2 sm3(vec3 p) { if (uN < 40.0) return texture(tN3, p).rg; p = p * 96.0 - 0.5; vec3 i = floor(p), f = p - i, g = 1.0 - f, w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 2.0 / 3.0 - 0.5 * g * g * (2.0 - g), w3 = f * f * f / 6.0, s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / 96.0, b = (i + 1.5 + w3 / s1) / 96.0;
+  vec2 x0 = mix(mix(texture(tN3, vec3(b.x, a.y, a.z)).rg, texture(tN3, a).rg, s0.x), mix(texture(tN3, vec3(b.x, b.y, a.z)).rg, texture(tN3, vec3(a.x, b.y, a.z)).rg, s0.x), 1.0 - s0.y);
+  vec2 x1 = mix(mix(texture(tN3, vec3(b.x, a.y, b.z)).rg, texture(tN3, vec3(a.x, a.y, b.z)).rg, s0.x), mix(texture(tN3, b).rg, texture(tN3, vec3(a.x, b.y, b.z)).rg, s0.x), 1.0 - s0.y); return (mix(x1, x0, s0.z) - 0.47) * 1.28 + 0.47; }
 const float B0 = 1.15, B1 = 2.75;
 float dens(vec3 p, bool fine) { float h = (p.y - B0) / (B1 - B0); if (h < 0.0 || h > 1.0) return 0.0;
-  vec3 q = vec3(p.x, p.y * 1.1, p.z) / 11.0 + vec3(uT * 0.0009, 0.0, uT * 0.0004); float big = texture(tN3, vec3(p.x, 0.0, p.z) / 53.0 + 0.37).r;
+  vec3 q = vec3(p.x, p.y * 1.1, p.z) / 11.0 + vec3(uT * 0.00036, 0.0, uT * 0.00016); float big = texture(tN3, vec3(p.x, 0.0, p.z) / 53.0 + 0.37).r;
   float cov = uCov * mix(0.35, 1.65, big); float n = sm3(q).r; float b = clamp((n - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0);
   b *= smoothstep(0.0, 0.10, h) * smoothstep(1.0, 0.30 + 0.4 * b, h); if (b <= 0.0) return 0.0;
-  if (fine) { float e = sm3(p / 1.9 + vec3(0.0, uT * 0.0012, 0.0)).g * 0.68 + sm3(p / 0.61 + 0.3).g * 0.32; b = clamp(b - (1.0 - b) * e * mix(0.66, 0.95, uSoftC), 0.0, 1.0); b *= b * (3.0 - 2.0 * b) * 0.5 + 0.5; } return b; }
+  if (fine) { float e = sm3(p / 2.6 + vec3(0.0, uT * 0.0005, 0.0)).g * 0.50 + sm3(p / 0.95 + 0.3).g * 0.30 + (uN < 40.0 ? 0.10 : sm3(p.zxy / 0.36 + 0.7).g * 0.20); e = clamp((e - 0.5) * 1.35 + 0.52, 0.0, 1.0); b = clamp(b - (1.0 - b) * e * mix(0.66, 0.95, uSoftC), 0.0, 1.0); b *= b * (3.0 - 2.0 * b) * 0.5 + 0.5; } return b; }
 void main() {
   float el = vUv.y * vUv.y * 0.5 * PI_, az = vUv.x * 2.0 * PI_; vec3 d = vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
   vec3 col = atm(d, uSunD, uS) * uSunI + atm(d, uMoonD, uM) * uMoonI * vec3(0.50, 0.77, 1.55); float A = 1.0;
@@ -38,11 +42,11 @@ void main() {
     float al = clamp(ci * 0.55 + ac * 0.62, 0.0, 0.85) * fade; vec3 Lac = uC2 * (0.13 + hg(cs, 0.6) * 0.6) * (0.55 + 0.45 * smoothstep(0.7, 0.3, cell)) + uAmbZ * 0.6; L = mix(L, Lac, clamp(ac / (ci + ac + 1e-3), 0.0, 1.0)); col = mix(col, L, al); A *= 1.0 - al * 0.85; }
   // cumulus
   if (d.y > 0.02 && uCov > 0.005) {
-    float t0 = B0 / d.y, t1 = min(B1 / d.y, t0 + 9.0); const int N = 40; float dt = (t1 - t0) / float(N), T = 1.0; vec3 S = vec3(0.0); float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float tw = 0.0, ww = 0.0;
+    float t0 = B0 / d.y, t1 = min(B1 / d.y, t0 + 9.0); float dt = (t1 - t0) / uN, T = 1.0; vec3 S = vec3(0.0); float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float tw = 0.0, ww = 0.0;
     float ph = mix(hg(cs, 0.62), hg(cs, -0.18), 0.35) + 0.035;
-    for (int i = 0; i < N; i++) { float t = t0 + (float(i) + 0.2 + 0.6 * j) * dt; vec3 p = d * t; float r = dens(p, true); if (r <= 0.002) continue;
+    for (int i = 0; i < int(uN); i++) { float t = t0 + (float(i) + 0.35 + 0.3 * j) * dt; vec3 p = d * t; float r = dens(p, true); if (r <= 0.002) continue;
       float tl = 0.0; for (int k = 1; k <= 4; k++) { float s = 0.055 * float(k * k); tl += dens(p + uKeyD * s, false) * 0.055 * float(2 * k - 1); }
-      float h = (p.y - B0) / (B1 - B0), ex = r * mix(26.0, 6.5, uSoftC); float sh = exp(-tl * 15.0) * 0.78 + exp(-tl * 3.4) * 0.22; vec3 L = uC1 * mix(ph * 2.6, ph * 1.4 + 0.16 * (1.0 - h) + 0.03, uSoftC) * sh * (1.0 - 0.55 * exp(-ex * 0.22)) + uAmbZ * (mix(0.30, 0.62, uSoftC) + 0.45 * h) + uGlow * vec3(1.0, 0.6, 0.32) * 0.35 * (1.0 - h);
+      float h = (p.y - B0) / (B1 - B0), ex = r * mix(19.0, 6.0, uSoftC); float sh = exp(-tl * 15.0) * 0.78 + exp(-tl * 3.4) * 0.22; vec3 L = uC1 * mix(ph * 2.6, ph * 1.4 + 0.16 * (1.0 - h) + 0.03, uSoftC) * sh * (1.0 - 0.55 * exp(-ex * 0.22)) + uAmbZ * (mix(0.30, 0.62, uSoftC) + 0.45 * h) + uGlow * vec3(1.0, 0.6, 0.32) * 0.35 * (1.0 - h);
       float a = 1.0 - exp(-ex * dt); S += T * a * L; tw += t * T * a; ww += T * a; T *= 1.0 - a; if (T < 0.02) break; }
     if (ww > 0.001) { float far = exp(-(tw / ww) / 26.0) * smoothstep(0.02, 0.10, d.y); col = mix(col, S + col * T, far); A *= mix(1.0, T, far); }
   }
@@ -52,10 +56,10 @@ void main() {
   gl_FragColor = vec4(max(col, 0.0), A);
 }`;
 const DOME_FRAG = /* glsl */`
-uniform sampler2D tPano; uniform vec3 uDiscS, uDiscM, uSunDir, uMoonDir, uGroundC; uniform float uEnv; varying vec3 vDir;
+uniform sampler2D tPano, tPanoB; uniform float uFade; uniform vec3 uDiscS, uDiscM, uSunDir, uMoonDir, uGroundC; uniform float uEnv; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir); float el = asin(clamp(d.y, -1.0, 1.0)); vec2 uv = vec2(fract(atan(d.z, d.x) / 6.2831853), sqrt(max(el, 0.0) / 1.5707963));
-  vec2 pt = 0.75 / vec2(textureSize(tPano, 0)); vec2 pu = vec2(uv.x, max(uv.y, 0.012)); vec4 p = vec4(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) p += textureLod(tPano, pu + pt * 1.2 * vec2(x, y), 0.0) * float((2 - abs(x)) * (2 - abs(y))) / 16.0; vec3 col = p.rgb; { float l = dot(col, vec3(0.25, 0.6, 0.15)); col *= 1.0 / (1.0 + 0.55 * max(l - 0.75, 0.0)); } // the film's shoulder near the sun keeps its colour
+  vec2 pt = 0.75 / vec2(textureSize(tPano, 0)); vec2 pu = vec2(uv.x, max(uv.y, 0.012)); vec4 p = vec4(0.0); for (int i = 0; i < 4; i++) { vec2 q = pu + pt * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0); p += mix(textureLod(tPanoB, q, 0.0), textureLod(tPano, q, 0.0), uFade) * 0.25; } vec3 col = p.rgb; { float l = dot(col, vec3(0.25, 0.6, 0.15)); col *= 1.0 / (1.0 + 0.55 * max(l - 0.75, 0.0)); } // the film's shoulder near the sun keeps its colour
   if (uEnv > 0.5) col = mix(col, uGroundC, smoothstep(0.0, -0.06, d.y)); else col = mix(col, col * 0.85, smoothstep(0.0, -0.3, d.y));
   if (uEnv < 0.5) {
     float sd = dot(d, uSunDir); col += uDiscS * p.a * (smoothstep(0.999962, 0.999974, sd) * 26.0 + pow(max(sd, 0.0), 2600.0) * 0.8) * step(-0.01, d.y);
@@ -80,22 +84,22 @@ export async function createSky(ctx, env, base, low) {
     for (let c = 0; c < 3; c++) { let v = 0; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let e = 0; e < 2; e++) v += F[(((i + a) * nE + y0 + b) * nA + x0 + e) * 4 + c] * (a ? f : 1 - f) * (b ? fy : 1 - fy) * (e ? fx : 1 - fx); o[c] = v; } return o; };
 
   /* ---------- panorama ---------- */
-  const PW = low ? 1536 : 3072, PH = low ? 384 : 768, TILES = low ? 8 : 24;
+  const PW = low ? 1536 : 4608, PH = low ? 384 : 1152, TILES = low ? 8 : 144;
   const mkRT = () => new THREE.WebGLRenderTarget(PW, PH, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, generateMipmaps: false });
-  const rts = [mkRT(), mkRT()]; let front = 0, tile = TILES, painted = false;
-  const PU = { tLut: { value: lutT }, tN3: { value: n3 }, uS: { value: 0 }, uM: { value: 0 }, uSunI: { value: 0 }, uMoonI: { value: 0 }, uCov: { value: 0.2 }, uOv: { value: 0 }, uAc: { value: 0 }, uCi: { value: 0 }, uT: { value: 0 }, uGlow: { value: 0 }, uCloudAmb: { value: 0 }, uSoftC: { value: 0 },
+  const rts = [mkRT(), mkRT(), mkRT()]; let front = 0, last = 0, fade = 1, whole = false, tile = TILES, painted = false;
+  const PU = { tLut: { value: lutT }, tN3: { value: n3 }, uS: { value: 0 }, uM: { value: 0 }, uSunI: { value: 0 }, uMoonI: { value: 0 }, uCov: { value: 0.2 }, uOv: { value: 0 }, uAc: { value: 0 }, uCi: { value: 0 }, uT: { value: 0 }, uGlow: { value: 0 }, uCloudAmb: { value: 0 }, uSoftC: { value: 0 }, uN: { value: 40 },
     uSunD: { value: new V3() }, uMoonD: { value: new V3() }, uKeyD: { value: new V3() }, uC1: { value: new V3() }, uC2: { value: new V3() }, uAmbZ: { value: new V3() }, uOvL: { value: new V3() }, uMist: { value: new V3() } };
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
   const quad = new THREE.Mesh(tri, new THREE.ShaderMaterial({ uniforms: PU, vertexShader: PANO_VERT, fragmentShader: PANO_FRAG, depthTest: false, depthWrite: false, toneMapped: false })); quad.frustumCulled = false; const qs = new THREE.Scene(); qs.add(quad); const qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   function paint(n) { // n tiles of the hidden panorama; shown when complete
-    const rt = rts[1 - front], prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; const w = PW / TILES;
+    const hid = [0, 1, 2].find((i) => i !== front && i !== last), rt = rts[hid], prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; const w = PW / TILES;
     rt.scissorTest = true; for (; n > 0 && tile < TILES; n--, tile++) { rt.scissor.set(tile * w, 0, w, PH); renderer.setRenderTarget(rt); renderer.render(qs, qc); }
-    renderer.setRenderTarget(prev); renderer.autoClear = ac; if (tile >= TILES) { front = 1 - front; dome.uniforms.tPano.value = rts[front].texture; S.pano.value = rts[front].texture; painted = true; }
+    renderer.setRenderTarget(prev); renderer.autoClear = ac; if (tile >= TILES) { last = whole ? hid : front; front = hid; fade = whole ? 1 : 0; dome.uniforms.tPano.value = rts[front].texture; dome.uniforms.tPanoB.value = rts[last].texture; dome.uniforms.uFade.value = fade; S.pano.value = rts[front].texture; painted = true; }
   }
 
   /* ---------- the dome takes over the sky material of src/env, so reflections use the same sky ---------- */
   const skyMesh = scene.getObjectByName('env:sky'), dome = skyMesh.material;
-  Object.assign(dome.uniforms, { tPano: { value: null }, uDiscS: { value: new V3() }, uDiscM: { value: new V3() }, uGroundC: { value: new V3() }, uMoonDir: { value: PU.uMoonD.value }, uSunDir: { value: PU.uSunD.value } });
+  Object.assign(dome.uniforms, { tPano: { value: null }, tPanoB: { value: null }, uFade: { value: 1 }, uDiscS: { value: new V3() }, uDiscM: { value: new V3() }, uGroundC: { value: new V3() }, uMoonDir: { value: PU.uMoonD.value }, uSunDir: { value: PU.uSunD.value } });
   dome.fragmentShader = DOME_FRAG; dome.needsUpdate = true;
   const mist = scene.getObjectByName('env:mist');
 
@@ -141,8 +145,9 @@ export async function createSky(ctx, env, base, low) {
   }
   function update(dt) {
     time += dt; const h = ctx.env.hour, ov = ctx.env.weather ? ctx.env.weather.overcast : 0; PU.uT.value = time + 400; if (mist) mist.visible = false;
-    if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; paint(TILES); } }
-    holdH = h; if (tile >= TILES) tile = 0; paint(1);
+    if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; PU.uN.value = low ? 28 : 30; whole = true; paint(TILES); whole = false; } }
+    if (fade < 1) { fade = Math.min(1, fade + 1 / (TILES - 2)); dome.uniforms.uFade.value = fade; } // each finished sky melts into the next
+    holdH = h; if (tile >= TILES) tile = 0; PU.uN.value = low ? 30 : 52; paint(1);
   }
   return { S, update, dome, lut: look, noise: n3 };
 }

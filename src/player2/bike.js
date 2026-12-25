@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPhysics, TUNE } from '../player/bike/physics.js';
-import { createEngineSound } from '../player/bike/sound.js';
+import { createEngineSound } from './sound.js';
 
 const V3 = THREE.Vector3, V = (x, y, z) => new V3(x, y, z), clamp = THREE.MathUtils.clamp;
 const IDLE = { throttle: 0, brake: 0, steer: 0 };
@@ -281,7 +281,7 @@ export async function loadBike(ctx, o = {}) {
   return {
     group, state, update, place,
     anchors: { seat: V(0, 0.785, 0.38), gripL: V(-0.32, 1.02, -0.258), gripR: V(0.32, 1.02, -0.258), pegL: V(-0.24, 0.31, 0.075), pegR: V(0.24, 0.31, 0.075), gloves: V(0, 0.8425, 0.60) },
-    sound: { start: () => engine.start(), stop: () => engine.stop() },
+    sound: { start: () => engine.start(), stop: () => engine.stop(), mute: (v) => engine.mute(v), stand: () => engine.stand() },
     tune: TUNE, physics: phys, engine, materials: mats, tris: J.tris, probe: () => ({ face, live, cap: live >= 0 ? store[live].cap : null }), setPark: (k) => { parked = k > 0.5; park = k; },
   };
 }

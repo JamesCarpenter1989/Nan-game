@@ -39,7 +39,7 @@ const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx
 scene.add(bike.group);
 const sp = street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
-if (P2 && street.warmUp) await (await import('../src/player2/shadowlod.js')).lightShadows(scene);
+const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene);
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 let toastT = 0;
@@ -136,11 +136,13 @@ function setMode(m) {
     const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
     standSpot.set(s.x + ox, ctx.heightAt(s.x + ox, s.z + oz), s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
-    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.6;
+    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.6; if (soundOn) bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
   }
+  if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); // full detail only where you can see it
 }
+$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? '🔇' : '🔊'; };
 $('wardBtn').onclick = () => setMode(mode === 'viewer' ? 'ride' : 'viewer');
 $('rideBtn').onclick = () => setMode('ride');
 let drag = null;
@@ -191,7 +193,7 @@ function frame() {
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
-{ const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { frame(); await street.warmUp(camera); } timer.update(); }
+{ const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(frame);
 { const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + 'saver ' + p.level : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
