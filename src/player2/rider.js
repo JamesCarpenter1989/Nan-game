@@ -2,6 +2,7 @@
 // poses he is seen in, strand hair and beard. Everything heavy is baked; this file loads it, poses it and keeps it alive.
 // loadRider(ctx) -> Promise<rider>; createRider(ctx) -> the same rider at once, invisible until its first outfit is in.
 // rider: { group, outfits, setOutfit(id), setPose('stand'|'ride'), attachTo(bike), update(dt, {speed, steer, lean}), ready }
+import { lightShadows } from './shadowlod.js';
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -104,6 +105,7 @@ export function createRider(ctx, opt = {}) {
       const mat = M.plain ? plainMaterial({ color: new THREE.Color(...M.plain), roughness: M.rough ?? 0.5, metalness: M.metal ?? 0, side: M.double ? THREE.DoubleSide : THREE.FrontSide }) : clothMaterial(t, U, M);
       const m = add(G[k], mat); m.visible = false; m.userData.pose = e.pose; list.push(m);
     }
+    if (!opt.low) await lightShadows(group);
     return { id, list, hide };
   }
   const getOutfit = (id) => cache[id] ||= buildOutfit(id).catch((e) => { console.warn('rider2 outfit', id, e); delete cache[id]; return null; });

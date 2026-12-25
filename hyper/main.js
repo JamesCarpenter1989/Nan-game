@@ -39,6 +39,7 @@ const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx
 scene.add(bike.group);
 const sp = street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
+if (P2 && street.warmUp) await (await import('../src/player2/shadowlod.js')).lightShadows(scene);
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 let toastT = 0;
@@ -192,7 +193,7 @@ function frame() {
 }
 { const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(frame);
-{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + Math.round(p.scale * 100) / 100 + '×' : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + 'saver ' + p.level : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
 
 // test hooks

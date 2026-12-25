@@ -15,8 +15,9 @@ import { createPipeline } from './pipeline.js';
       vec2 tx = 1.0 / vec2( textureSize( sm, 0 ) ), lo = vec2( tile * 0.5, 0.0 ) + tx * 2.0, hi = vec2( tile * 0.5 + 0.5, 1.0 ) - tx * 2.0; float phi = 0.7, tanA = 0.0047 * soft;
       // how far away is the thing in the way? ask the depth map at growing distances
       float d = 0.0, prev = 0.0, occ0 = 0.0; for ( int i = 0; i < 4; i ++ ) { float D = i == 0 ? 0.25 : i == 1 ? 1.6 : i == 2 ? 5.0 : 11.0; vec2 r = max( D * tanA * 1.8 * k, tx * 1.5 ); float o = 0.0;
-        for ( int j = 0; j < 5; j ++ ) o += 1.0 - texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 5, phi + float( i ) ) * r, lo, hi ), q.z - D * kz ) ); o /= 5.0; d += o * ( D - prev ); prev = D; }
-      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 1.15 ); float s = 0.0; for ( int j = 0; j < 18; j ++ ) s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 18, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); return s / 18.0; }
+        for ( int j = 0; j < 5; j ++ ) o += 1.0 - texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 5, phi + float( i ) ) * r, lo, hi ), q.z - D * kz ) ); o /= 5.0; d += o * ( D - prev ); prev = D; occ0 += o; }
+      if ( occ0 < 0.001 ) return 1.0; if ( occ0 > 3.999 ) return 0.0;
+      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 1.15 ); float s = 0.0; for ( int j = 0; j < 14; j ++ ) s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 14, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); return s / 14.0; }
     #endif
     ` + a).replace(/float cascadeShadow = getShadow\([\s\S]*?shadowWorldPosition\s*\);/, `float cascadeShadow = 1.0;
           #if defined( SHADOWMAP_TYPE_PCF )
@@ -180,7 +181,7 @@ export async function loadWorld(ctx, env, o) {
   const root = new THREE.Group(); root.name = 'hyper'; scene.add(root);
   const SZ = { pos: [8, 4, Uint16Array, 0], nrm: [4, 4, Int8Array, 1], uv: [4, 2, Uint16Array, 0], tint: [4, 4, Uint8Array, 1], aux: [4, 4, Uint8Array, 1], b0: [4, 4, Uint8Array, 1], b1: [4, 4, Uint8Array, 1], b2: [4, 4, Uint8Array, 1], b3: [4, 4, Uint8Array, 1], b4: [4, 4, Uint8Array, 1] };
   const NAME = { pos: 'position', nrm: 'normal' };
-  let tris = 0; const small = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
+  let tris = 0; const small = [], crowns = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
   for (const e of J.meshes) {
     if (o.low && ['leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'rope'].includes(e.mat) && e.zone !== 'street') continue;
     const B = bufs[e.file], g = new THREE.BufferGeometry();
@@ -197,6 +198,11 @@ export async function loadWorld(ctx, env, o) {
     mesh.castShadow = !['glass', 'crack', 'line', 'tile', 'bulb', 'lampw', 'rope', 'leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'food', 'paper', 'crack', 'brick'].includes(e.mat) && e.zone !== 'far' && !(e.zone === 'veg' && ['leaf_shrub3', 'leaf_calathea', 'leaf_fern', 'leaf_anthurium'].includes(e.mat)) && !(e.zone === 'ground' && e.mat !== 'kerb'); mesh.receiveShadow = true;
     if (e.mat === 'crack') mesh.renderOrder = 1; if (e.mat === 'line') mesh.renderOrder = 2; if (e.mat === 'glass') mesh.renderOrder = 5;
     if (LEAF(e.mat) || ['rope', 'crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) { if (e.zone !== 'far' && e.zone !== 'trees') small.push(mesh); }
+    if (mesh.castShadow && !o.low && (e.sh || LEAF(e.mat))) { // the shadow map gets a far lighter shape on the same vertices
+      const sg = new THREE.BufferGeometry(); for (const k in g.attributes) sg.setAttribute(k, g.attributes[k]); sg.boundingSphere = g.boundingSphere;
+      if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
+      const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); mesh.castShadow = false; mesh.userData.light = true; }
+    if (LEAF(e.mat)) crowns.push({ mesh, n: e.i, r: g.boundingSphere.radius * e.sc, c: g.boundingSphere.center.clone().multiplyScalar(e.sc).add(mesh.position) });
     root.add(mesh); tris += e.i / 3;
   }
   bufs.length = 0;
@@ -229,20 +235,20 @@ export async function loadWorld(ctx, env, o) {
   const SHINY = ['carpaint', 'carglass', 'glass', 'chrome', 'tilew'].map((k) => mats[k]).filter(Boolean);
   let cube = null, pm = null, capHour = -99, capFace = -1, capPreN = 1, capK = 0; const envRTs = [null, null];
   const FAR_SKIP = small, hideForProbe = (v) => { for (const m of FAR_SKIP) m.visible = !v; };
-  let capStop = 0;
+  let capStop = 0, lightProbe = false; const probeCam = (c) => { if (lightProbe) { c.layers.set(1); c.layers.enable(2); } return c; };
   function capture() {
     if (o.low) return; if (capFace < 0) { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } while (capFace >= 0) capStep();
   }
   function capStep() {
     if (o.low) return; cube ||= new THREE.CubeCamera(0.3, 700, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false })); pm ||= new THREE.PMREMGenerator(renderer);
     const vis = SHINY.map((m) => m.visible), au = renderer.shadowMap.autoUpdate; SHINY.forEach((m) => { m.visible = false; });
-    cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, cube.children[capFace]); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
+    cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, probeCam(cube.children[capFace])); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
     renderer.shadowMap.autoUpdate = au; SHINY.forEach((m, i) => { m.visible = vis[i]; }); if (capFace < 6 || capStop++ === 0) return; capStop = 0;
     capK ^= 1; const rt = envRTs[capK] = pm.fromCubemap(cube.renderTarget.texture, envRTs[capK]); capFace = -1; capPre = capPreN; for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = rt.texture; }
   }
   /* ---------- light + look for the hour ---------- */
   renderer.toneMapping = THREE.AgXToneMapping;
-  if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(4096, 4096); s.splitDistance = 16; s.normalBias = 0.03; if (s.map) { s.map.dispose(); s.map = null; } }
+  if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.03; if (s.map) { s.map.dispose(); s.map = null; } }
   const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, P = J.probe, lamps = (J.lamps || []).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
   const L = { key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
@@ -273,7 +279,7 @@ export async function loadWorld(ctx, env, o) {
   function grade() {
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
     if (Math.abs(ctx.env.hour - capHour) > 0.6) wantCap = true;
-    if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; if ((fr & 1) === 0) s.needsUpdate = true; } if ((fr++ & 7) === 0) nearLamps();
+    if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; if (fr % perf.every === 0) s.needsUpdate = true; } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
     ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
@@ -285,14 +291,18 @@ export async function loadWorld(ctx, env, o) {
   }
   const col = new C3(); let lastI = -1, dT = 0.016;
   ctx.onUpdate((dt) => { dT = dt; T += dt; L.time = U.uTime.value = T; sky.update(dt); if (wantCap && capFace < 0) { wantCap = false; if (capHour < 0) capture(); else { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } } else if (capFace >= 0) capStep(); });
-  const perf = { fps: 0, worst: 0, scale: renderer.getPixelRatio(), auto: !new URLSearchParams(location.search).get('q') }, top = perf.scale;
-  { let last = 0, n = 0, acc = 0, mx = 0, warm = 0, bad = 0, good = 0; const STEPS = [1, 0.85, 0.72, 0.62, 0.54]; let k = 0;
-    env.render = (sc, cam) => { if (sc && sc.isCamera) { cam = sc; sc = scene; } if (!pipe || ctx.env.quality !== 'high') envRender(sc, cam); else { renderer.info.reset(); pipe.render(sc || scene, cam || ctx.camera, L); }
+  // speed guard: only ever thins far leaves and spaces out shadow updates. It never resizes the picture (that rebuilds every buffer and freezes)
+  const perf = { fps: 0, worst: 0, level: 0, every: 2, scale: renderer.getPixelRatio(), auto: !new URLSearchParams(location.search).has('full') };
+  { let last = 0, n = 0, acc = 0, mx = 0, warm = 0, bad = 0, good = 0, tick = 0;
+    const thin = (all) => { const p = ctx.camera.position, near = [16, 12, 8, 6][perf.level], low = [0.42, 0.34, 0.26, 0.2][perf.level]; for (const c of crowns) { const d = Math.max(0, Math.hypot(p.x - c.c.x, p.y - c.c.y, p.z - c.c.z) - c.r), k = all ? 1 : clamp(1 - (d - near) / 45, low, 1); c.mesh.geometry.setDrawRange(0, Math.floor(c.n * k / 3) * 3); } };
+    env.render = (sc, cam) => { if (sc && sc.isCamera) { cam = sc; sc = scene; } if (tick++ % 4 === 0) thin(false);
+      if (!pipe || ctx.env.quality !== 'high') envRender(sc, cam); else { renderer.info.reset(); pipe.render(sc || scene, cam || ctx.camera, L); }
       const now = performance.now(), d = now - last; last = now; if (d > 2500 || document.hidden) return; n++; acc += d; mx = Math.max(mx, d); warm += d;
       if (acc >= 1000) { perf.fps = n * 1000 / acc; perf.worst = mx; acc = n = mx = 0;
-        if (perf.auto && warm > 4000) { bad = perf.fps < 45 ? bad + 1 : 0; good = perf.fps > 57 ? good + 1 : 0; const want = bad >= 3 && k < STEPS.length - 1 ? k + 1 : good >= 25 && k > 0 ? k - 1 : k; if (want !== k) { k = want; bad = good = 0; perf.scale = top * STEPS[k]; renderer.setPixelRatio(perf.scale); renderer.setSize(innerWidth, innerHeight, false); } } } }; }
+        if (perf.auto && warm > 3000) { bad = perf.fps < 50 ? bad + 1 : 0; good = perf.fps > 58 ? good + 1 : 0; if (bad >= 3 && perf.level < 3) { perf.level++; bad = good = 0; } else if (good >= 20 && perf.level > 0) { perf.level--; bad = good = 0; } perf.every = perf.level + 2; } } }; }
   // everything the ride will need goes to the GPU now, behind the loading screen, not the first time it comes into view
   async function warmUp(cam) {
+    scene.traverse((q) => { if (!q.userData.light && !q.userData.shadowLod && !(q.layers.mask & 2)) q.layers.enable(2); }); lightProbe = true; // reflections use the light shapes too
     for (const k in texCache) renderer.initTexture(await texCache[k]);
     const seen = [], shown = []; scene.traverse((q) => { if (q.isMesh || q.isPoints || q.isSprite) { if (q.frustumCulled) { seen.push(q); q.frustumCulled = false; } } });
     try { await renderer.compileAsync(scene, cam); } catch (e) { console.warn(e); }
@@ -301,5 +311,5 @@ export async function loadWorld(ctx, env, o) {
   }
   sky.update(0.016); solveHour();
   console.info('hyper: ' + Math.round(tris / 1000) + 'k triangles, ' + J.meshes.length + ' meshes, ' + Math.round(performance.now() - T0) + ' ms');
-  return { spawn: { x: -46.5, z: -362.6, heading: 1.1 - Math.PI, ...(J.spawn || {}) }, bounds: J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, pois: J.pois || [], grade, uniforms: U, mats, root, capture, sky, look: L, probeAt, pipe, perf, warmUp, small };
+  return { spawn: { x: -46.5, z: -362.6, heading: 1.1 - Math.PI, ...(J.spawn || {}) }, bounds: J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, pois: J.pois || [], grade, uniforms: U, mats, root, capture, sky, look: L, probeAt, pipe, perf, warmUp, small, crowns, probeCam };
 }
