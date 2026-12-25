@@ -100,7 +100,7 @@ export async function createSky(ctx, env, base, low) {
   const mist = scene.getObjectByName('env:mist');
 
   /* ---------- state for the hour ---------- */
-  const S = { pre: 1, sunE: new V3(), key: new V3(0, 1, 0), keyC: new V3(), sky: new V3(), lobZ: new V3(), lobW: new V3(), lobE: new V3(), hor: Array.from({ length: 8 }, () => new V3()), sunEl: 0, night: 0, mist: 0, wb: new V3(1, 1, 1), lampA: 0, lampB: 0, pano: { value: null }, avg: new V3(), day: 1, haze: 0, sunDir: PU.uSunD.value, version: 0, soft: 1.6 };
+  const S = { tune: 1, clear: 0, pre: 1, sunE: new V3(), key: new V3(0, 1, 0), keyC: new V3(), sky: new V3(), lobZ: new V3(), lobW: new V3(), lobE: new V3(), hor: Array.from({ length: 8 }, () => new V3()), sunEl: 0, night: 0, mist: 0, wb: new V3(1, 1, 1), lampA: 0, lampB: 0, pano: { value: null }, avg: new V3(), day: 1, haze: 0, sunDir: PU.uSunD.value, version: 0, soft: 1.6 };
   S.moonDir = PU.uMoonD.value.set(0.45, 0.5, -0.74).normalize();
   const tmp = [0, 0, 0], tm2 = [0, 0, 0], DIRS = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 24; j++) { const u = (i + 0.5) / 10, el = Math.asin(Math.sqrt(u)), az = (j + 0.5) / 24 * 2 * PI - PI; DIRS.push([el, az, Math.sin(el), Math.cos(az)]); } // cosine-distributed
   let holdH = -99, lastH = -99, lastOv = -1, time = 0, preCap = 1;
@@ -108,7 +108,7 @@ export async function createSky(ctx, env, base, low) {
   function solve(h) {
     const ov = ctx.env.weather ? ctx.env.weather.overcast : 0, th = PI * (h - 6.2) / 12.4, sn = Math.sin(th);
     S.sunDir.set(Math.cos(th) * 0.906, sn * 0.74, 0.42 + sn * 0.25); if (h < 4 || h > 20.8) S.sunDir.set(-0.5, -0.8, 0.3); S.sunDir.normalize(); const el = Math.asin(S.sunDir.y) * 180 / PI, sl = slice(el), mel = Math.asin(S.moonDir.y) * 180 / PI, ms = slice(mel); S.sunEl = el;
-    const mk = ss(-3, -10, el), sAz = Math.atan2(S.sunDir.z, S.sunDir.x), mAz = Math.atan2(S.moonDir.z, S.moonDir.x), m = ctx.env.mist, mE = m * m * (3 - 2 * m) * 0.35 + m * 0.65; S.mist = Math.pow(mE, 1.35) * (1 - 0.88 * ss(7.5, 9.0, h)) * (1 - ov * 0.3); S.night = ss(3, -6, el); S.day = 1 - S.night;
+    const mk = ss(-3, -10, el), sAz = Math.atan2(S.sunDir.z, S.sunDir.x), mAz = Math.atan2(S.moonDir.z, S.moonDir.x), m = ctx.env.mist, mE = m * m * (3 - 2 * m) * 0.35 + m * 0.65; S.mist = Math.pow(mE, 1.35) * (1 - (0.88 + 0.12 * S.tune) * ss(7.5, 9.0, h)) * (1 - ov * 0.3); S.night = ss(3, -6, el); S.day = 1 - S.night;
     // moonlight, tinted the way the dark-adapted eye takes it
     const MT = [0.50, 0.77, 1.55], sunT = T3('g', sl), moonT = T3('g', ms); const tw = Math.exp(0.80 * clamp(-el - 0.4, 0, 4.7)), twc = Math.pow(tw, 0.45), SK = SUNI * tw; // twilight: our eyes hold on to the last light far longer than one exposure can
     const sE = sunT.map((v) => v * SUNI), mI = MOONI * mk * (1 - 0.75 * ov);
@@ -121,7 +121,7 @@ export async function createSky(ctx, env, base, low) {
     const cloudSun = (1 - 0.965 * ov) * (1 - 0.30 * S.mist), sun = sE.map((v) => v * cloudSun);
     // slow adaptation of the eye: a partial one, so dusk still feels darker than noon
     const Eg = lum(sun) * Math.max(sn, 0.03) * 0.8 + lum(sky), ex = Math.min(EXMAX, 1.30 * Math.pow(2.9 / Math.max(Eg, 1e-4), 0.74)) * (1 - 0.10 * S.mist) * (1 - 0.14 * ss(1, 5, el) * ss(14, 8, el)); const pre = S.pre = ex / EXB;
-    S.sunE.fromArray(sun).multiplyScalar(pre); const fill = 1.42 + 0.10 * S.mist, soft = 0.38 * S.day; for (const q of [Z, We, Ea, sky]) { const g_ = lum(q); q[0] += (g_ * 1.05 - q[0]) * soft; q[1] += (g_ - q[1]) * soft; q[2] += (g_ * 0.90 - q[2]) * soft; } // haze and nearby walls take the edge off the blue
+    S.sunE.fromArray(sun).multiplyScalar(pre); S.clear = S.tune * ss(9, 24, el) * (1 - S.mist) * (1 - ov) * S.day; const fill = 1.42 + 0.10 * S.mist - 0.27 * S.clear, soft = 0.38 * S.day; for (const q of [Z, We, Ea, sky]) { const g_ = lum(q); q[0] += (g_ * 1.05 - q[0]) * soft; q[1] += (g_ - q[1]) * soft; q[2] += (g_ * 0.90 - q[2]) * soft; } // haze and nearby walls take the edge off the blue
     S.lobZ.fromArray(Z).multiplyScalar(pre * fill); S.lobW.fromArray(We).multiplyScalar(pre * fill); S.lobE.fromArray(Ea).multiplyScalar(pre * fill); S.sky.fromArray(sky).multiplyScalar(pre * fill); const dusk = 1 + 1.15 * ss(6, 0.5, el) * ss(-8, -4, el); for (const q of [S.lobZ, S.lobW, S.lobE, S.sky]) q.multiplyScalar(dusk);
     S.moonE = MT.map((v, c) => v * moonT[c] * mI * pre * 1.15);
     if (el > -2.5) { S.key.copy(S.sunDir); S.keyC.copy(S.sunE); } else { S.key.copy(S.moonDir); S.keyC.fromArray(S.moonE); } if (S.key.y < 0.055) { S.key.y = 0.055; S.key.normalize(); }

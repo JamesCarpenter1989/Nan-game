@@ -47,6 +47,7 @@ void main() {
   for (int i = 0; i < 4; i++) { vec2 o = (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0) * uHT; float w = 1.0 / (0.02 + abs(vz(vUv + o) - z0) / (0.03 * z0 + 0.02)); ao += texture2D(tAO, vUv + o).r * w; air += texture2D(tAir, vUv + o) * w; ws += w; }
   ao /= ws; air /= ws; c *= mix(vec3(1.0), pow(vec3(ao), vec3(1.0, 1.08, 1.14)), uFx.x); c = c * air.a + air.rgb;
   c += texture2D(tBloom, vUv).rgb * uFx.y; c *= uWB;
+  { float y = max(dot(c, vec3(0.2627, 0.678, 0.0593)), 1e-5), k = 0.20 * pow(y / 0.20, uGrade.w) / y; c = mix(c * k, 0.20 * pow(max(c, 1e-5) / 0.20, vec3(uGrade.w)), 0.4); } // daylight contrast, in light rather than in picture values: deep shade, bright sun
   #ifdef TONE_MAPPING
     c = toneMapping(c);
   #endif
@@ -76,7 +77,7 @@ export function createPipeline(renderer, noise3) {
     mPre.uniforms.tSrc.value = R.s.texture; mPre.uniforms.uTexel.value.set(1 / W, 1 / H); mPre.uniforms.uThr.value.set(L.threshold, renderer.toneMappingExposure); pass(mPre, R.b[0]);
     for (let i = 1; i < LV; i++) { mDown.uniforms.tSrc.value = R.b[i - 1].texture; mDown.uniforms.uTexel.value.set(1 / R.b[i - 1].width, 1 / R.b[i - 1].height); pass(mDown, R.b[i]); }
     renderer.autoClear = false; for (let i = LV - 1; i > 0; i--) { mUp.uniforms.tSrc.value = R.b[i].texture; mUp.uniforms.uTexel.value.set(1 / R.b[i].width, 1 / R.b[i].height); mUp.uniforms.uK.value = i === LV - 1 ? 1.2 : 1; pass(mUp, R.b[i - 1]); } renderer.autoClear = true;
-    set(mFin, { tScene: R.s.texture, tAO: R.ao.texture, tAir: R.air.texture, tBloom: R.b[0].texture }); const f = mFin.uniforms; f.uHT.value.set(1 / R.ao.width, 1 / R.ao.height); f.uFx.value.set(L.ao, L.bloom / LV / renderer.toneMappingExposure, L.vignette, W / H); f.uGrade.value.set(L.contrast, L.saturation, L.warmth, 0); f.uWB.value.copy(L.wb); f.uShad.value.copy(L.shad); pass(mFin, null); renderer.autoClear = ac;
+    set(mFin, { tScene: R.s.texture, tAO: R.ao.texture, tAir: R.air.texture, tBloom: R.b[0].texture }); const f = mFin.uniforms; f.uHT.value.set(1 / R.ao.width, 1 / R.ao.height); f.uFx.value.set(L.ao, L.bloom / LV / renderer.toneMappingExposure, L.vignette, W / H); f.uGrade.value.set(L.contrast, L.saturation, L.warmth, L.punch); f.uWB.value.copy(L.wb); f.uShad.value.copy(L.shad); pass(mFin, null); renderer.autoClear = ac;
   }
   const api = { render, dispose, NL, samples: 4 }; return api;
 }

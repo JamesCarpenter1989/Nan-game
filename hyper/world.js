@@ -250,7 +250,7 @@ export async function loadWorld(ctx, env, o) {
   renderer.toneMapping = THREE.AgXToneMapping;
   if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.03; if (s.map) { s.map.dispose(); s.map = null; } }
   const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, P = J.probe, lamps = (J.lamps || []).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
-  const L = { key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
+  const L = { key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
   const F6 = Array.from({ length: 6 }, () => new V3()), sq = (v, k) => (v / 255) ** 2 * k;
   function probeAt(x, z, out) {
@@ -270,7 +270,7 @@ export async function loadWorld(ctx, env, o) {
     const m = Math.max(S.keyC.x, S.keyC.y, S.keyC.z, 1e-5); for (const l of [env.sun, env.sunCascades]) if (l) { l.color.setRGB(S.keyC.x / m, S.keyC.y / m, S.keyC.z / m); l.intensity = m; }
     if (env.sunCascades) { env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); env.sunCascades.shadow.radius = S.soft; }
     L.amb.copy(S.sky).multiplyScalar(0.55).addScaledVector(S.lobE, 0.2).addScaledVector(S.lobW, 0.2).multiplyScalar(0.98 / Math.PI).addScaledVector(S.sunE, 0.024); { const g = lm(L.amb); L.amb.lerp(foc.set(g * 1.05, g, g * 0.92), 0.55 * S.day); } L.mist = S.mist; L.haze = S.haze; L.halo = 0.0006 + 0.0040 * S.mist;
-    L.threshold = 1.35 - 0.35 * S.night; L.bloom = 0.17 + 0.20 * S.night + 0.10 * S.mist; L.contrast = 0.60 - 0.12 * S.mist - 0.04 * S.night; L.saturation = 1.20 + 0.06 * S.night; L.shad.set(-0.010, -0.001, 0.016).multiplyScalar(1 - 0.3 * S.night); L.warmth = 0.8 * (1 - 0.6 * S.night);
+    L.threshold = 1.35 - 0.35 * S.night; L.bloom = 0.17 + 0.20 * S.night + 0.10 * S.mist; L.contrast = 0.60 - 0.12 * S.mist - 0.04 * S.night; L.saturation = 1.20 + 0.06 * S.night; L.shad.set(-0.010, -0.001, 0.016).multiplyScalar(1 - 0.3 * S.night); L.warmth = 0.8 * (1 - 0.6 * S.night); L.punch = 1 + 0.24 * S.clear; L.saturation += 0.05 * S.clear;
     for (const it of ctx.night.items) if (it.kind === 'mat' && it.own) it.m.emissiveIntensity = it.own * (it.house ? 0.10 + 0.90 * S.on : 0.06 + 0.94 * S.on);
   }
   function nearLamps() { // the lamps that matter from here: for glints on the ground and halos in the air
@@ -284,7 +284,7 @@ export async function loadWorld(ctx, env, o) {
     ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
     // eyes open up in the shade and close down in the glare, slowly and only part of the way
-    const want = clamp(Math.pow(Math.max(here, 1e-4) / Math.max(open, 1e-4), -0.22), 0.86, 1.42); adapt += (want - adapt) * Math.min(1, dT * 1.6 + (fr < 4 ? 1 : 0)); renderer.toneMappingExposure = 1.12 * adapt;
+    const want = clamp(Math.pow(Math.max(here, 1e-4) / Math.max(open, 1e-4), -0.22), 0.86, 1.42); adapt += (want - adapt) * Math.min(1, dT * 1.6 + (fr < 4 ? 1 : 0)); renderer.toneMappingExposure = (1.12 - 0.07 * S.clear) * adapt;
     if (scene.environment !== envSeen) { envSeen = scene.environment; preEnv = S.pre; }
     for (const m of SHINY) if (m.envMap) m.envMapIntensity = S.pre / capPre;
     if (hi) { scene.fog.near = 9e4; scene.fog.far = 1e5; } else { const k = S.mist; scene.fog.color.setRGB(S.avg.x, S.avg.y, S.avg.z).lerp(col.setRGB(L.amb.x * 1.6, L.amb.y * 1.6, L.amb.z * 1.6), k * 0.8); scene.fog.near = 30 - 24 * k; scene.fog.far = 1500 - 1220 * k; }
