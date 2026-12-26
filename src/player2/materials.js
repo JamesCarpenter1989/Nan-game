@@ -28,13 +28,13 @@ function streetLight(s) {
       radiance = radiance * mix(0.35, 1.0, k) + vAmbL * 0.12; if (!(radiance.r + radiance.g + radiance.b < 1e4)) radiance = vec3(0.0); }`);
 }
 export function skinMaterial(tex, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.9074, 0.7748), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.9472, 0.8377, 0.7005), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);
   m.onBeforeCompile = (s) => {
     s.uniforms.uAmb = AMB_SKIN; let f = s.fragmentShader;
     // a closing lid unfolds clean skin instead of the stretched crease: the only morphs on skin are the blinks
-    s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nvarying float vLid;'), '#include <morphtarget_vertex>', 'vLid = 0.0;\n#ifdef USE_MORPHTARGETS\n vec3 pre = transformed;\n#endif\n#include <morphtarget_vertex>\n#ifdef USE_MORPHTARGETS\n vLid = length(transformed - pre);\n#endif');
-    f = sub(f, '#include <map_fragment>', '#include <map_fragment>\n float lid = smoothstep(0.0008, 0.0040, vLid); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.470, 0.262, 0.182), lid * 0.9);');
-    f = sub(f, '#include <common>', '#include <common>\nvarying float vLid; vec3 gGeoN; float gThick, gCav; uniform vec3 uAmb;');
+    s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nvarying float vLid, vEye; varying vec3 vFwd;'), '#include <morphtarget_vertex>', 'vLid = 0.0;\n#ifdef USE_MORPHTARGETS\n vec3 pre = transformed;\n#endif\n#include <morphtarget_vertex>\n#ifdef USE_MORPHTARGETS\n vLid = length(transformed - pre);\n#endif\n vFwd = vec3(0.0, 0.0, 1.0); vEye = 0.0;'+(o.eye ? `\n vEye = 1.0 - smoothstep(0.0135, 0.0185, distance(vec3(abs(position.x), position.yz), vec3(${o.eye.map((x, i) => (i ? x : Math.abs(x)).toFixed(5)).join(',')})));\n#ifdef USE_SKINNING\n vFwd = (modelViewMatrix * (bindMatrixInverse * ((getBoneMatrix(skinIndex.x) * skinWeight.x + getBoneMatrix(skinIndex.y) * skinWeight.y + getBoneMatrix(skinIndex.z) * skinWeight.z + getBoneMatrix(skinIndex.w) * skinWeight.w) * (bindMatrix * vec4(0.0, 0.0, -1.0, 0.0))))).xyz;\n#endif` : ''));
+    f = sub(f, '#include <map_fragment>', '#include <map_fragment>\n float lid = smoothstep(0.0008, 0.0040, vLid); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.455, 0.208, 0.118), lid * 0.9);');
+    f = sub(f, '#include <common>', '#include <common>\nvarying float vLid, vEye; varying vec3 vFwd; vec3 gGeoN; float gThick, gCav; uniform vec3 uAmb;');
     f = sub(f, '#include <normal_fragment_maps>', 'gGeoN = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, gGeoN, lid * 0.85));');
     f = sub(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n { vec4 oo = texture2D(roughnessMap, vRoughnessMapUv); gThick = oo.b; gCav = mix(oo.r, 0.92, lid); roughnessFactor = mix(roughnessFactor, 0.5, lid); }');
     // red light travels furthest under the skin: blur its normal most and let it wrap past the terminator
@@ -46,18 +46,18 @@ export function skinMaterial(tex, o = {}) {
       vec3 irrD = (sssN + thru * vec3(1.0, 0.22, 0.10)) * directLight.color;`);
     P = sub(P, DIFFUSE_LINE, 'reflectedLight.directDiffuse += irrD * diffuseBRDF * ( 1.0 - F );');
     f = sub(f, '#include <lights_physical_pars_fragment>', P);
-    f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n vec3 cavC = pow(vec3(gCav), vec3(0.7, 1.05, 1.2)); reflectedLight.indirectDiffuse *= cavC * uAmb; reflectedLight.indirectSpecular *= gCav * gCav * 0.85; reflectedLight.directSpecular *= gCav;');
+    f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n float sunIn = 1.0;\n#if NUM_SUN_LIGHTS > 0\n sunIn = smoothstep(-0.05, 0.35, dot(normalize(vFwd), sunLights[0].direction));\n#elif NUM_DIR_LIGHTS > 0\n sunIn = smoothstep(-0.05, 0.35, dot(normalize(vFwd), directionalLights[0].direction));\n#endif\n sunIn = mix(1.0, sunIn, vEye); reflectedLight.directDiffuse *= sunIn; reflectedLight.directSpecular *= sunIn; vec3 cavC = pow(vec3(gCav), vec3(0.7, 1.05, 1.2)); reflectedLight.indirectDiffuse *= cavC * uAmb; reflectedLight.indirectSpecular *= gCav * gCav * 0.85; reflectedLight.directSpecular *= gCav;\n { \n   vec3 lw = vec3(0.30, 0.59, 0.11), own = diffuseColor.rgb / max(dot(diffuseColor.rgb, lw), 1e-3); own = mix(vec3(1.0), own, 0.80);\n   vec3 iD = reflectedLight.indirectDiffuse, dD = reflectedLight.directDiffuse; reflectedLight.indirectDiffuse = mix(dot(iD, lw) * own, iD, 0.25); reflectedLight.directDiffuse = mix(dot(dD, lw) * own * vec3(1.03, 1.0, 0.95), dD, 0.30); }');
     s.fragmentShader = f; streetLight(s);
   };
-  m.customProgramCacheKey = () => 'r2-skin' + STREET.on; return m;
+  m.customProgramCacheKey = () => 'r2-skin' + STREET.on + (o.eye ? 'e' : ''); return m;
 }
 
 export function eyeMaterial(iris, sclera) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.09, metalness: 0, envMapIntensity: 1 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uAmb = AMB; s.uniforms.tIris = { value: iris }; s.uniforms.tScl = { value: sclera };
-    s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 ao; varying vec3 vE, vEV; varying float vAo;'), '#include <project_vertex>', '#include <project_vertex>\n vE = position; vEV = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vAo = ao.x;');
-    let f = sub(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D tIris, tScl; uniform vec3 uAmb; varying vec3 vE, vEV; varying float vAo; float gAo;');
+    s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 ao; varying vec3 vE, vEV, vFwd; varying float vAo;'), '#include <project_vertex>', '#include <project_vertex>\n vFwd = (modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz; vE = position; vEV = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vAo = ao.x;');
+    let f = sub(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D tIris, tScl; uniform vec3 uAmb; varying vec3 vE, vEV, vFwd; varying float vAo; float gAo;');
     f = sub(f, '#include <map_fragment>', `
       vec3 en = normalize(vE), ev = normalize(vEV - vE); float R = 0.0121, ri = 0.0055; float ang = length(en.xy); vec2 ip;
       { vec3 rd = refract(-ev, normalize(en + vec3(en.xy * 0.45, 0.0)), 1.0 / 1.336); float zp = -0.01035; float t = (zp - vE.z) / min(rd.z, 1e5); t = rd.z > 0.05 ? t : 0.0; ip = (vE + rd * max(t, 0.0)).xy / ri; }
@@ -65,7 +65,7 @@ export function eyeMaterial(iris, sclera) {
       vec3 scl = texture2D(tScl, vE.xy / R * 0.46 + 0.5).rgb; float edge = smoothstep(0.420, 0.475, ang); if (vE.z > 0.0) edge = 1.0;
       diffuseColor.rgb = mix(irisC, scl, edge); gAo = mix(0.26, 1.0, vAo); diffuseColor.rgb *= mix(vec3(0.62, 0.38, 0.33), vec3(1.0), vAo) * mix(0.75, 1.0, vAo);`);
     f = sub(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(0.045, 0.16, edge);');
-    f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gAo; reflectedLight.indirectDiffuse *= gAo * uAmb; reflectedLight.directSpecular *= smoothstep(0.15, 0.7, vAo); reflectedLight.indirectSpecular *= gAo * gAo * 0.7;');
+    f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n float sunIn = 1.0;\n#if NUM_SUN_LIGHTS > 0\n sunIn = smoothstep(-0.05, 0.35, dot(normalize(vFwd), sunLights[0].direction));\n#elif NUM_DIR_LIGHTS > 0\n sunIn = smoothstep(-0.05, 0.35, dot(normalize(vFwd), directionalLights[0].direction));\n#endif\n reflectedLight.directDiffuse *= gAo * sunIn; reflectedLight.directSpecular *= sunIn; reflectedLight.indirectDiffuse *= gAo * uAmb; reflectedLight.directSpecular *= smoothstep(0.15, 0.7, vAo); reflectedLight.indirectSpecular *= gAo * gAo * 0.7;');
     s.fragmentShader = f; streetLight(s);
   };
   m.customProgramCacheKey = () => 'r2-eye' + STREET.on; return m;

@@ -15,7 +15,7 @@ export const OUTFITS = [
 ].map(([id, name]) => ({ id, name }));
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const BASE = new URL('../../assets/rider2/', import.meta.url).href;
-const VER = '?v=20261226b'; // change with every new head, hair or outfit
+const VER = '?v=20261226d'; // change with every new head, hair or outfit
 const TYPES = { u16: Uint16Array, u8: Uint8Array, i8: Int8Array, i16: Int16Array };
 
 export function createRider(ctx, opt = {}) {
@@ -76,11 +76,11 @@ export function createRider(ctx, opt = {}) {
   const headLocal = (mesh) => { mesh.position.copy(P.rest[P.ix.head]).negate(); head.add(mesh); return mesh; };
   async function buildBody() {
     const [rig, H, fc, fn, fo, ir, sc] = await Promise.all([fetch(base + 'rig.json' + VER).then((r) => r.json()), pack('head'), tex('face_c', true), tex('face_n'), tex('face_o'), tex('iris', true), tex('sclera', true)]);
-    buildSkeleton(rig); mats.skin = skinMaterial({ c: fc, n: fn, o: fo });
+    buildSkeleton(rig); mats.skin = skinMaterial({ c: fc, n: fn, o: fo }, { eye: rig.eyeL });
     add(H.skin, mats.skin); const mo = add(H.mouth, plainMaterial({ color: 0x43201c, roughness: 0.6, side: THREE.DoubleSide })); mo.castShadow = false;
     const em = eyeMaterial(ir, sc); for (const k of ['eyeL', 'eyeR']) { const m = new THREE.Mesh(H[k], em); m.position.set(...rig[k]).sub(P.rest[P.ix.head]); m.receiveShadow = true; head.add(m); eyes.push(m); }
     const la = add(H.lashes, plainMaterial({ color: 0x080504, roughness: 1, envMapIntensity: 0.12, side: THREE.DoubleSide })); la.castShadow = false;
-    const te = add(H.tear, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false })); te.castShadow = false; te.renderOrder = 3;
+    const te = add(H.tear, new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.14, transparent: true, opacity: 0.35, depthWrite: false })); te.castShadow = false; te.receiveShadow = true; te.renderOrder = 3;
     add(H.hoop, plainMaterial({ color: 0xd9d9dc, metalness: 1, roughness: 0.2 })).castShadow = false;
     const extra = await Promise.all([pack('hair').catch(() => null), tex('hair_a').catch(() => null), tex('beard_a').catch(() => null), pack('hands').catch(() => null), tex('hand_c', true).catch(() => null), tex('hand_n').catch(() => null), tex('hand_o').catch(() => null)]);
     const [HR, ha, ba, HD, hc, hn, ho] = extra;
