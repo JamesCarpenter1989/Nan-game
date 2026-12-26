@@ -28,4 +28,4 @@ Motorbike sounds: real recordings, cut and layered into the steady loops of a bi
 Taken from the edited versions in the Saptara/Pokhara project by Sanjay Pahari (MIT), github.com/freaktopus/pokhara.
 Licences: creativecommons.org/licenses/by/4.0, creativecommons.org/licenses/by/3.0
 
-Car models: "Silver Sedan Car", "Blue Hatchback Car", "Black SUV", "Blue Pickup Truck" by Mint (mint.gg), CC0 1.0. Repainted, re-lit and lowered for Nan.
+Vehicle models: "Silver Sedan Car", "Blue Hatchback Car", "Black SUV", "Blue Pickup Truck", "Mint Green Retro Scooter", "Modern Commuter Scooter", "Delivery Motorcycle with Box", "Blue Street Motorbike" by Mint (mint.gg), CC0 1.0. Repainted, re-lit and lowered for Nan.

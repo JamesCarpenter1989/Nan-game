@@ -194,7 +194,7 @@ export async function loadWorld(ctx, env, o) {
   const root = new THREE.Group(); root.name = 'hyper'; scene.add(root);
   const SZ = { pos: [8, 4, Uint16Array, 0], nrm: [4, 4, Int8Array, 1], uv: [4, 2, Uint16Array, 0], tint: [4, 4, Uint8Array, 1], aux: [4, 4, Uint8Array, 1], b0: [4, 4, Uint8Array, 1], b1: [4, 4, Uint8Array, 1], b2: [4, 4, Uint8Array, 1], b3: [4, 4, Uint8Array, 1], b4: [4, 4, Uint8Array, 1] };
   const NAME = { pos: 'position', nrm: 'normal' };
-  const newCars = !o.low && new URLSearchParams(location.search).get('cars') !== '1'; let probeFn = null; const parked = newCars ? await createCars(o.base, { renderer, probeAt: (...a) => probeFn(...a) }) : null;
+  const newCars = !o.low && new URLSearchParams(location.search).get('cars') !== '1'; let probeFn = null; const parked = newCars ? await createCars(o.base, { renderer, bikes: new URLSearchParams(location.search).get('bikes') === '2', probeAt: (...a) => probeFn(...a) }) : null;
   let tris = 0; const small = [], crowns = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
   for (const e of J.meshes) {
     if (o.low && ['leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'rope'].includes(e.mat) && e.zone !== 'street') continue;
@@ -242,7 +242,7 @@ export async function loadWorld(ctx, env, o) {
   await Promise.all(loads);
 
   /* ---------- bike collision + ride height ---------- */
-  for (const [x, z, w, d, ry] of J.col) ctx.colliders.push({ x, z, hw: w / 2, hd: d / 2, ry });
+  for (const [x, z, w, d, ry] of parked ? parked.solids(J.col) : J.col) ctx.colliders.push({ x, z, hw: w / 2, hd: d / 2, ry });
   const H = J.hg; ctx.heightAt = (x, z) => {
     const fx = (x - J.ground[0]) / H.c - 0.5, fz = (z - J.ground[2]) / H.c - 0.5; if (!(fx >= 0 && fz >= 0 && fx < H.nx - 1 && fz < H.nz - 1)) return 0;
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * H.nx + i, D = H.d; return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - v) + (D[k + H.nx] * (1 - u) + D[k + H.nx + 1] * u) * v) / 100;
