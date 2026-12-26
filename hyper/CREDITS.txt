@@ -7,6 +7,7 @@ Poly Haven (https://polyhaven.com), all CC0 1.0 (public domain):
     grass_medium_01, weed_plant_02, periwinkle_plant
   Leaf and bark images: jacaranda_tree, island_tree_02
   Via the CC0-1.0 npm package fitout-assets 1.2.0: linen and terrazzo surfaces (Poly Haven)
+Road surfaces (brushed concrete, tarmac, broad weathering): computed from scratch for this game.
 Resized, recompressed to KTX2, colours tinted per object.
 
 Fonts used to paint the signs: Kanit, Sarabun (SIL Open Font License 1.1, via @fontsource).

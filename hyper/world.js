@@ -129,28 +129,36 @@ export async function loadWorld(ctx, env, o) {
     return m;
   }
 
-  /* ---------- ground: asphalt, concrete and soil blended by a painted mask, lit by its own light map ---------- */
+  /* ---------- ground: asphalt, concrete and soil (all three road tiles computed from scratch, matched to Mahawong Road and Phakong) blended by a painted mask, lit by its own light map ---------- */
   const GROUND_PARS = /* glsl */`
-    uniform sampler2D tMask, tA, tAn, tAo, tCn, tCo, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2]; uniform float uDamp; float gDamp;
-    #define tC tA
-    uniform vec3 mA, mC, mS; float gRough; vec3 gN; float gIn;
-    vec2 rot(vec2 p) { return vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8); }`;
+    uniform sampler2D tMask, rC, rT, rW, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2]; uniform float uDamp; float gDamp;
+    uniform vec3 mS; float gRough; vec3 gN; float gIn;
+    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    vec3 tileAt(sampler2D t, vec2 u, vec2 o) { return textureGrad(t, u + o, dFdx(u), dFdy(u)).rgb; }`;
   const GROUND_MAP = /* glsl */`
     vec2 gp = vW.xz; for (int i = 0; i < 2; i++) if (gp.x > uHole[i].x && gp.x < uHole[i].y && gp.y > uHole[i].z && gp.y < uHole[i].w) discard; vec2 guv = (gp - uGR.xz) / (uGR.yw - uGR.xz); gIn = step(0.0, guv.x) * step(guv.x, 1.0) * step(0.0, guv.y) * step(guv.y, 1.0);
     vec4 mk = mix(vec4(0.0, 1.0, 0.0, 0.5), texture2D(tMask, clamp(guv, 0.0, 1.0)), gIn);
-    vec2 ua = gp / 1.7, ub = rot(gp) / 5.3, uc = gp.yx / 2.9, ud = rot(gp) / 9.1;
-    vec3 a1 = texture2D(tA, ua).rgb, a2 = texture2D(tA, ub).rgb, c1 = texture2D(tC, uc).rgb, c2 = texture2D(tC, ud).rgb, s1 = texture2D(tS, gp / 2.1).rgb;
-    float la = dot(a1, vec3(0.333)) / dot(mA, vec3(0.333)), lb = dot(a2, vec3(0.333)) / dot(mA, vec3(0.333)), lc = dot(c1, vec3(0.333)) / dot(mC, vec3(0.333)), ld = dot(c2, vec3(0.333)) / dot(mC, vec3(0.333));
-    // new asphalt: dark binder with pale chips; concrete: worn cream skin over darker aggregate
-    vec3 asph = vec3(0.046, 0.0452, 0.0448) * (0.35 + 0.65 * pow(la, 1.6)) * mix(1.0, lb, 0.5) * (1.0 + (mk.a - 0.5) * 1.2);
-    float skin = smoothstep(0.42, 0.60, mk.a + (ld - 1.0) * 0.55 + (lc - 1.0) * 0.30);
-    vec3 conc = mix(vec3(0.232, 0.202, 0.163), vec3(0.302, 0.264, 0.212), skin) * mix(1.0, lc, 0.8) * mix(1.0, ld, 0.5) * (1.0 + (mk.a - 0.5) * 0.5);
-    float eC = smoothstep(0.42, 0.58, mk.r + (la - 1.0) * 0.35), eS = step(0.02, mk.g) * smoothstep(0.38, 0.62, mk.g + (dot(s1, vec3(0.333)) / dot(mS, vec3(0.333)) - 1.0) * 0.22);
-    vec3 gc = mix(asph, conc, eC); { float gv = smoothstep(0.75, 1.2, dot(texture2D(tS, gp / 37.0).rgb, vec3(0.333)) / dot(mS, vec3(0.333))); gc = mix(gc, s1 * mix(mix(vec3(0.30, 0.56, 0.20), vec3(0.62, 0.72, 0.42), gv), vec3(0.95, 0.95, 0.9), gIn), eS); } gc *= mix(vec3(1.0), vec3(0.42, 0.40, 0.38), mk.b);
-    vec3 na = texture2D(tAn, ua).xyz * 2.0 - 1.0, nc = texture2D(tCn, uc).xyz * 2.0 - 1.0, ns = texture2D(tSn, gp / 2.1).xyz * 2.0 - 1.0; nc = vec3(nc.y, nc.x, nc.z);
-    gN = normalize(mix(mix(na * vec3(1.3, 1.3, 1.0), nc * vec3(0.38, 0.38, 1.0), eC), ns, eS));
-    float ra = texture2D(tAo, ua).g, rc = texture2D(tCo, uc).g; gRough = clamp(mix(mix(0.62 + 0.3 * ra, 0.52 + 0.4 * rc, eC), 0.95, eS) - mk.b * 0.35, 0.2, 1.0);
-    { float w = smoothstep(0.52, 0.30, mk.a + (ld - 1.0) * 0.30 + (la - 1.0) * 0.10); gDamp = uDamp * w * (1.0 - eS); gRough = mix(gRough, 0.17 + 0.10 * rc, gDamp); gc *= 1.0 - 0.42 * gDamp; gN.xy *= 1.0 - 0.8 * gDamp; }
+    vec3 s1 = texture2D(tS, gp / 2.1).rgb;
+    // slabs: along Mahawong Road, or square to the forecourt
+    vec2 q = gp - vec2(-42.8, -359.3), sd = vec2(-0.8862, -0.4633), vd = vec2(-0.4633, 0.8862); vec2 rp = vec2(dot(q, sd), dot(q, vd));
+    float onR = step(-6.5, rp.y) * step(rp.y, 3.75) * step(-24.0, rp.x); vec2 ax = onR > 0.5 ? sd : vec2(0.0, 1.0), ay = onR > 0.5 ? vd : vec2(1.0, 0.0); vec2 lp = onR > 0.5 ? rp : gp.yx;
+    vec2 cell = onR > 0.5 ? vec2(floor((rp.x + 24.0) / 5.0), rp.y < -2.9 ? 0.0 : rp.y < 0.15 ? 1.0 : 2.0) : vec2(floor((gp.y + 336.0) / 5.2), floor((gp.x + 45.0) / 4.6)) + 40.0;
+    float id = h21(cell + 0.37), id2 = h21(cell + 7.13);
+    vec3 w1 = texture2D(rW, lp / 14.0).rgb - 0.5, w2 = texture2D(rW, lp.yx / 37.0 + 0.3).rgb - 0.5;
+    vec2 cu = lp / 2.4; vec3 ct = tileAt(rC, cu, vec2(id, id2)), tt = texture2D(rT, gp / 1.3).rgb;
+    // wheels polish two soft bands in each lane: broad and faint, no tyre marks
+    float lane = onR * (exp(-pow((rp.y + 5.0) / 0.55, 2.0)) + exp(-pow((rp.y + 3.4) / 0.5, 2.0)) + exp(-pow((rp.y + 0.55) / 0.5, 2.0)) + exp(-pow((rp.y - 0.95) / 0.5, 2.0)));
+    float tone = (ct.r - 0.5) * 2.0;
+    float k = 1.0 + tone * 1.05 + (id - 0.5) * 0.16 + w1.r * 0.62 + w2.g * 0.43 + w1.b * onR * 0.13 - lane * (0.6 + w1.g) * 0.12 + (mk.a - 0.5) * 0.35;
+    vec3 conc = mix(vec3(0.0700,0.0600,0.0470), vec3(0.3450,0.3000,0.2380), clamp(k * 0.5, 0.0, 1.0));
+    conc *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), clamp((id2 - 0.5) * 2.0, -1.0, 1.0));
+    float tk = 1.0 + (tt.r - 0.5) * 2.0 * 0.95 + w1.r * 0.35 + w2.g * 0.3 + (mk.a - 0.5) * 0.4; vec3 asph = vec3(0.0520,0.0525,0.0540) * max(tk, 0.15);
+    float eC = smoothstep(0.40, 0.60, mk.r + (tt.r - 0.5) * 0.35), eS = step(0.02, mk.g) * smoothstep(0.38, 0.62, mk.g + (dot(s1, vec3(0.333)) / dot(mS, vec3(0.333)) - 1.0) * 0.22);
+    vec3 gc = mix(asph, conc, eC); { float gv = smoothstep(0.75, 1.2, dot(texture2D(tS, gp / 37.0).rgb, vec3(0.333)) / dot(mS, vec3(0.333))); gc = mix(gc, s1 * mix(mix(vec3(0.30, 0.56, 0.20), vec3(0.62, 0.72, 0.42), gv), vec3(0.95, 0.95, 0.9), gIn), eS); } gc *= mix(vec3(1.0), vec3(0.50, 0.48, 0.46), mk.b);
+    vec3 ns = texture2D(tSn, gp / 2.1).xyz * 2.0 - 1.0; vec2 cs = (ct.gb * 2.0 - 1.0) * 0.90, ts = (tt.gb * 2.0 - 1.0) * 0.80; vec2 cw = ax * cs.x + ay * cs.y;
+    gN = normalize(mix(vec3(mix(ts, cw, eC), 1.0), ns, eS));
+    float rc = 0.5 + tone; gRough = clamp(mix(mix(0.80 + (tt.r - 0.5) * 0.25, 0.84 - lane * 0.10 - tone * 0.08, eC), 0.95, eS) - mk.b * 0.3, 0.2, 1.0);
+    { float w = smoothstep(0.62, 0.26, mk.a + w1.r * 0.25 + w1.g * 0.35 + tone * 0.22) * 0.6; gDamp = uDamp * w * (1.0 - eS); gRough = mix(gRough, 0.34, gDamp); gc *= 1.0 - 0.42 * gDamp; gN.xy *= 1.0 - 0.8 * gDamp; }
     diffuseColor.rgb = gc;`;
   const GROUND_NORMAL = /* glsl */`{ vec3 wn = normalize(vec3(gN.x, gN.z, gN.y)); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`;
   const GROUND_LIGHT = /* glsl */`
@@ -225,7 +233,7 @@ export async function loadWorld(ctx, env, o) {
 
   // ground plane
   const gm = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm.name = 'ground'; gm.map = null;
-  const [mask, gSky, gDir, gLa, gLb, s0, s1, s2, s3, s4, A, An, Ao, Cn, Co, S1, Sn] = await Promise.all([plain('mask.webp'), ...['sky', 'dir', 'la', 'lb', 'sun0', 'sun1', 'sun2', 'sun3', 'sun4'].map((n) => plain('gl_' + n + '.png')), tex('asphalt_c', true), tex('asphalt_n'), tex('asphalt_o'), tex('concf_n'), tex('concf_o'), tex('mud_c', true), tex('mud_n')]);
+  const [mask, gSky, gDir, gLa, gLb, s0, s1, s2, s3, s4, rC, rT, rW, S1, Sn] = await Promise.all([plain('mask.webp'), ...['sky', 'dir', 'la', 'lb', 'sun0', 'sun1', 'sun2', 'sun3', 'sun4'].map((n) => plain('gl_' + n + '.png')), tex('road_brush'), tex('road_tar'), tex('road_wide'), tex('mud_c', true), tex('mud_n')]);
   mask.generateMipmaps = true; mask.minFilter = THREE.LinearMipmapLinearFilter; mask.anisotropy = aniso; mask.needsUpdate = true;
   const gSun = [s0, s1, s2, s3, s4]; U.uGL0.value = gSky; U.uGLD.value = gDir; U.uGL1.value = s1; U.uGL2.value = s3;
   // house lamps and street lamps are separate bakes, mixed into one map when their switch-on changes
@@ -235,7 +243,7 @@ export async function loadWorld(ctx, env, o) {
   function mixLamps() { const n = U.uNight.value, x = U.uLa.value / n, y = U.uLb.value / n, k = x.toFixed(2) + y.toFixed(2); if (k === lampK) return; lampK = k; lampM.uniforms.k.value.set(x, y); const t = renderer.getRenderTarget(); renderer.setRenderTarget(lampRT); renderer.render(lampS, lampC); renderer.setRenderTarget(t); }
   const mean = (n) => ({ value: new V3(...J.tex[n].mean) });
   patch(gm, 'ground', {}); const obc = gm.onBeforeCompile;
-  gm.onBeforeCompile = (s) => { obc(s); Object.assign(s.uniforms, { tMask: { value: mask }, tA: { value: A }, tAn: { value: An }, tAo: { value: Ao }, tCn: { value: Cn }, tCo: { value: Co }, tS: { value: S1 }, tSn: { value: Sn }, mA: mean('asphalt'), mC: mean('asphalt'), mS: mean('mud') }); };
+  gm.onBeforeCompile = (s) => { obc(s); Object.assign(s.uniforms, { tMask: { value: mask }, rC: { value: rC }, rT: { value: rT }, rW: { value: rW }, tS: { value: S1 }, tSn: { value: Sn }, mS: mean('mud') }); };
   const gg = new THREE.PlaneGeometry(1400, 1400, 60, 60); gg.rotateX(-Math.PI / 2); gg.translate(-30, 0, -330);
   { const n = gg.attributes.position.count, z = () => new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true); for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) gg.setAttribute(k, z()); }
   const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'ground'; root.add(ground);
