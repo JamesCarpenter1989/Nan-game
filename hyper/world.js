@@ -294,7 +294,7 @@ export async function loadWorld(ctx, env, o) {
     U.uDamp.value = clamp(0.30 * S.night + 0.75 * S.mist + 0.55 * (ctx.env.weather?.rain || 0), 0, 1);
     const m = Math.max(S.keyC.x, S.keyC.y, S.keyC.z, 1e-5); for (const l of [env.sun, env.sunCascades]) if (l) { l.color.setRGB(S.keyC.x / m, S.keyC.y / m, S.keyC.z / m); l.intensity = m; }
     if (env.sunCascades) { env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); env.sunCascades.shadow.radius = S.soft; }
-    L.amb.copy(S.sky).multiplyScalar(0.55).addScaledVector(S.lobE, 0.2).addScaledVector(S.lobW, 0.2).multiplyScalar(0.98 / Math.PI).addScaledVector(S.sunE, 0.024); { const g = lm(L.amb); L.amb.lerp(foc.set(g * 1.05, g, g * 0.92), 0.55 * S.day); } L.mist = S.mist; L.haze = S.haze; L.halo = 0.0006 + 0.0040 * S.mist;
+    L.amb.copy(S.sky).multiplyScalar(0.55).addScaledVector(S.lobE, 0.2).addScaledVector(S.lobW, 0.2).multiplyScalar(0.98 / Math.PI).addScaledVector(S.sunE, 0.024); { const g = lm(L.amb); L.amb.lerp(foc.set(g * 1.05, g, g * 0.92), 0.55 * S.day); } L.mist = S.mist; L.haze = S.haze; L.halo = 0.0006 * (1 - 0.8 * S.night) + 0.0040 * S.mist;
     L.threshold = 1.35 - 0.35 * S.night; L.bloom = 0.17 + 0.20 * S.night + 0.10 * S.mist; L.contrast = 0.60 - 0.12 * S.mist - 0.04 * S.night; L.saturation = 1.20 + 0.06 * S.night; L.shad.set(-0.010, -0.001, 0.016).multiplyScalar(1 - 0.3 * S.night); L.warmth = 0.8 * (1 - 0.6 * S.night); L.punch = 1 + 0.24 * S.clear; L.saturation += 0.05 * S.clear;
     for (const it of ctx.night.items) if (it.kind === 'mat' && it.own) it.m.emissiveIntensity = it.own * (it.house ? 0.10 + 0.90 * S.on : 0.06 + 0.94 * S.on);
   }

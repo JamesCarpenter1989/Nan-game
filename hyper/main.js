@@ -5,6 +5,7 @@ import { createControls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
+const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem('nan.' + k); localStorage.setItem('nan.' + k, v); } catch (e) { return null; } };
 const showErr = (e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e && e.stack || e) + '\n'; console.error(e); };
 addEventListener('error', (e) => showErr(e.error || e.message));
 addEventListener('unhandledrejection', (e) => showErr(e.reason));
@@ -26,6 +27,12 @@ addEventListener('resize', () => {
 const ctx = createCtx(renderer, scene, camera);
 ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it with its terrain (src/world/terrain.js)
 
+// ---------- loading screen ----------
+let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.transform = `scaleX(${loadMax})`; if (what) $('what').textContent = what; }
+// the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
+const TITLE = !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
+if (TITLE) document.body.classList.add('home');
+
 // ---------- modules ----------
 const LOW = Q.get('q') === 'low';
 const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = await Promise.all([
@@ -33,12 +40,12 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 ]);
 const env = createEnvironment(ctx);
 env.setHour(9);
-const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', dev: Q.has('dev'), low: LOW, progress: (t) => { const p = $('pct'); if (p) p.textContent = Math.round(t * 100) + '%'; } });
-const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
+const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', dev: Q.has('dev'), low: LOW, progress: (t) => load(t * 0.86) });
+load(0.88, 'Getting the bike ready'); const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
-const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
-scene.add(bike.group);
-const sp = street.spawn;
+const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
+load(0.94, 'Getting you dressed'); scene.add(bike.group);
+const sp = TITLE ? SPOT : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
 const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene);
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
@@ -46,7 +53,7 @@ if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 let toastT = 0;
 // ---------- game clock: 1 game hour = 2 real minutes ----------
 const HOURS_PER_SEC = 1 / 120;
-let hour = Q.has('hour') ? +Q.get('hour') : 9.0;
+let hour = Q.has('hour') ? +Q.get('hour') : TITLE ? SPOT.hour : 9.0;
 let clockPaused = Q.has('hour');
 const fmt = (h) => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
 function setHour(h, fromSlider) {
@@ -55,13 +62,15 @@ function setHour(h, fromSlider) {
     if (!fromSlider || Math.abs(prev - h) > 0.5) toast('นอนกลางวัน · zzz', 'Nap time — you sleep through the midday sun');
   }
   if (h >= 24) { h = 5.6; toast('หลับฝันดี', 'You sleep until a misty dawn'); }
-  hour = h; env.setHour(h); $('clock').textContent = fmt(h); $('tod').value = h;
+  hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); $('tod').value = h;
 }
 setHour(hour);
-$('clock').onclick = $('timeBtn').onclick = () => { $('timebar').classList.toggle('on'); menu(false); };
+const SHEETS = ['timeSheet', 'setSheet']; function sheet(id) { menu(false); for (const k of SHEETS) $(k).classList.toggle('on', k === id); document.body.classList.toggle('sheeted', !!id); }
+$('clock').onclick = $('timeBtn').onclick = $('hTime').onclick = () => sheet('timeSheet'); $('setBtn').onclick = $('hSet').onclick = () => sheet('setSheet'); for (const b of document.querySelectorAll('.shut')) b.onclick = () => sheet(null);
+for (const [n, h] of [['Misty dawn', 6.4], ['Morning', 9], ['Afternoon', 16], ['Sunset', 18], ['Night', 19.6]]) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.onclick = () => setHour(h, true); $('times').append(b); }
 function menu(on = !$('menu').classList.contains('on')) { $('menu').classList.toggle('on', on); }
 $('dots').onclick = () => menu();
-$('tod').oninput = (e) => { clockPaused = true; setHour(+e.target.value, true); };
+$('tod').oninput = (e) => { setHour(+e.target.value, true); };
 
 // ---------- toasts / places ----------
 function toast(th, en) { const t = $('toast'); t.querySelector('.th').textContent = th || ''; t.querySelector('.en').textContent = en; t.classList.add('on'); toastT = 3.2; }
@@ -74,7 +83,7 @@ addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; startSoun
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 let soundOn = false;
 function startSound() { if (!soundOn && bike.sound) { soundOn = true; try { bike.sound.start(); } catch (e) { console.warn(e); } } }
-const phys = bike.physics || {}, geared = !!phys.shift, ctl = createControls({ onTouch: () => { startSound(); menu(false); $('timebar').classList.remove('on'); } });
+const phys = bike.physics || {}, geared = !!phys.shift, ctl = createControls({ onTouch: () => { startSound(); menu(false); sheet(null); } });
 ctl.setShift((dir, open) => (geared && mode === 'ride' ? phys.shift(dir, open) : 'end'));
 let neutral = 0, neutralTold = 0, clutchTold = 0, fastTold = 0, wasCrash = 0;
 function readInput(dt) {
@@ -88,28 +97,29 @@ function readInput(dt) {
 
 // ---------- camera ----------
 const CAMS = [{ d: 4.8, h: 1.9, look: 1.15 }, { d: 8.5, h: 3.4, look: 1.0 }, { d: 3.0, h: 1.35, look: 1.25 }];
-let camI = 0;
+let camI = 0, homeT = 0;
 $('camBtn').onclick = () => { camI = (camI + 1) % CAMS.length; };
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
 let camHeading = bike.state.heading;
 
 // ---------- wardrobe / viewer mode ----------
-let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
+let mode = Q.get('view') === 'rider' ? 'viewer' : TITLE ? 'home' : 'ride', back = 'ride', glide = 0, wardH = null;
 const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
 const outfitsEl = $('outfits');
 const READY = ['denim', 'doubledenim', 'sage']; // outfits rebuilt so far for the realistic rider
 for (const o of rider.outfits) {
   if (P2 && !READY.includes(o.id)) continue;
-  const b = document.createElement('button'); b.className = 'pill'; b.textContent = o.name; b.dataset.id = o.id;
-  b.onclick = () => { rider.setOutfit(o.id); markOutfit(o.id); };
+  const b = document.createElement('button'); b.className = 'chip'; b.textContent = o.name; b.dataset.id = o.id;
+  b.onclick = () => { rider.setOutfit(o.id); markOutfit(o.id); kept('outfit', o.id); };
   outfitsEl.appendChild(b);
 }
-let curOutfit = Q.get('outfit') || rider.outfits[0]?.id;
+let curOutfit = Q.get('outfit') || rider.outfit || rider.outfits[0]?.id;
 function markOutfit(id) { curOutfit = id; for (const b of outfitsEl.children) b.classList.toggle('sel', b.dataset.id === id); }
 markOutfit(curOutfit);
 const standSpot = new THREE.Vector3();
 function setMode(m) {
-  mode = m; menu(false); ctl.release(); document.body.classList.toggle('viewer', m === 'viewer'); $('wardrobe').classList.toggle('on', m === 'viewer');
+  if (m === 'viewer' && mode !== 'viewer') back = mode; const from = mode; mode = m; if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
+  if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
   if (m === 'viewer') {
     rider.setPose('stand');
     scene.add(rider.group);
@@ -117,15 +127,19 @@ function setMode(m) {
     const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
     standSpot.set(s.x + ox, ctx.heightAt(s.x + ox, s.z + oz), s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
-    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.6; if (soundOn) bike.sound?.stand?.();
+    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.9; if (soundOn) bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
+    if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour, true); }
+    if (m === 'ride' && from === 'home') { glide = 1; camPos.set(...SPOT.eye); camHeading = bike.state.heading; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch (e) { /* fine */ } }
+    if (m === 'ride' && from !== 'home') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
+  if (m === 'viewer') { camera.fov = 58; camera.updateProjectionMatrix(); }
   if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); // full detail only where you can see it
 }
-$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? '🔇 Sound off' : '🔊 Sound on'; };
-$('wardBtn').onclick = () => setMode(mode === 'viewer' ? 'ride' : 'viewer');
-$('rideBtn').onclick = () => setMode('ride');
+$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
+$('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
+$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => setMode('home');
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
 addEventListener('pointermove', (e) => { if (drag) { orb.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; orb.pitch = Math.max(-0.35, Math.min(0.8, drag.pitch + (e.clientY - drag.y) * 0.005)); } });
@@ -145,27 +159,30 @@ function loop(t) {
 function frame() {
   timer.update(); const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
   dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
-  if (!clockPaused) setHour(hour + dt * HOURS_PER_SEC);
+  if (!clockPaused && mode === 'ride') setHour(hour + dt * HOURS_PER_SEC);
   readInput(dt);
   const s = bike.state;
-  if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
+  if (mode === 'ride') bike.update(dt, input, street.bounds); else if (mode === 'home') bike.update(dt, { throttle: 0, brake: 1, steer: 0 }, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
   rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0, walk: mode === 'ride' ? phys.walk : 0, walkPh: phys.walkPh });
   if (mode === 'ride') ctl.draw(dt, phys, s.speed, input);
   street.update?.(dt);
   for (const f of ctx.updaters) f(dt, ctx);
 
-  if (mode === 'ride') {
-    const c = CAMS[camI];
+  if (mode === 'home') { // the title view: low, behind his right shoulder, breathing very slightly
+    homeT += dt; const a = Math.sin(homeT * 0.23) * 0.07, b = Math.sin(homeT * 0.17) * 0.03, wide = innerWidth > innerHeight; camera.position.set(SPOT.eye[0] - a * 0.2, SPOT.eye[1] + b, SPOT.eye[2] + a); camera.lookAt(SPOT.at[0], SPOT.at[1], SPOT.at[2]);
+    const f = wide ? 36 : SPOT.fov; if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
+  } else if (mode === 'ride') {
+    const c = CAMS[camI]; if (glide > 0) { glide = Math.max(0, glide - dt / 1.8); camera.fov = 58 - (58 - SPOT.fov) * glide * glide; camera.updateProjectionMatrix(); }
     // camera heading lags the bike for a smooth swing into turns
     let dh = s.heading - camHeading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     camHeading += dh * Math.min(1, dt * 3.2);
     const gy = bike.group.position.y;   // the chase camera rides the terrain with the bike
     tmp.set(s.x + Math.sin(camHeading) * c.d, 0, s.z + Math.cos(camHeading) * c.d); tmp.y = c.h + Math.max(gy, ctx.heightAt(tmp.x, tmp.z));
-    camPos.lerp(tmp, camPos.lengthSq() ? 1 - Math.exp(-dt * (6 + Math.abs(s.speed) * 0.35)) : 1);   // keeps up when you do
+    camPos.lerp(tmp, camPos.lengthSq() ? 1 - Math.exp(-dt * (glide > 0 ? 2.2 : 6 + Math.abs(s.speed) * 0.35)) : 1);   // keeps up when you do
     camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
   } else {
-    const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 1.4 ? 1.62 : 1.05));
+    const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 1.4 ? 1.62 : 0.86));
     camera.position.set(tgt.x + Math.sin(orb.yaw) * orb.dist * Math.cos(orb.pitch), tgt.y + Math.sin(orb.pitch) * orb.dist, tgt.z + Math.cos(orb.yaw) * orb.dist * Math.cos(orb.pitch));
     camera.lookAt(tgt);
   }
@@ -176,16 +193,20 @@ function frame() {
   // places
   let near = null;
   for (const p of street.pois) if (Math.hypot(p.x - s.x, p.z - s.z) < p.r) near = p;
-  if (near !== lastPoi) { lastPoi = near; if (near) toast(near.thai, near.name); $('place').textContent = near ? near.name : 'Nan · น่าน'; }
+  if (mode !== 'ride') lastPoi = undefined; else if (near !== lastPoi) { lastPoi = near; if (near) toast(near.thai, near.name); $('place').textContent = near ? near.name : 'Nan · น่าน'; }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
 
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
-{ const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
+{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(loop);
-{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? '📈 Hide FPS' : '📈 Show FPS'; try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => { show(!el.classList.contains('on')); menu(false); }; try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
-setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
+load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
+
+// ---------- the app: its own icon, full screen, and always the newest version ----------
+{ let ask = null; const row = $('instRow'); addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; row.hidden = false; }); addEventListener('appinstalled', () => { row.hidden = true; });
+  $('instBtn').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') row.hidden = true; ask = null; }; }
 
 // test hooks
 window.nan = { ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

@@ -11,6 +11,7 @@ Road surfaces (brushed concrete, tarmac, broad weathering): computed from scratc
 Resized, recompressed to KTX2, colours tinted per object.
 
 Fonts used to paint the signs: Kanit, Sarabun (SIL Open Font License 1.1, via @fontsource).
+Kanit (titles and menus, app icon): copyright 2020 The Kanit Project Authors, SIL Open Font License 1.1.
 three.js r188 and its KTX2Loader, meshopt decoder, Basis transcoder (MIT / Apache-2.0), vendored in ../vendor.
 
 Everything else (buildings, vehicles, signs, trees, light) was modelled or computed for this game.

@@ -19,15 +19,16 @@ vec3 atm(vec3 d, vec3 s, float sl) { float el = max(asin(clamp(d.y, -1.0, 1.0)),
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI_ * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 uniform float uN; // steps through the cloud: few while the clock is being dragged, many for the finished sky
 // cubic B-spline over the noise grid (8 fetches): round billows, where plain filtering shows the grid as square steps
-vec2 sm3(vec3 p) { if (uN < 40.0) return texture(tN3, p).rg; p = p * 96.0 - 0.5; vec3 i = floor(p), f = p - i, g = 1.0 - f, w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 2.0 / 3.0 - 0.5 * g * g * (2.0 - g), w3 = f * f * f / 6.0, s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / 96.0, b = (i + 1.5 + w3 / s1) / 96.0;
+vec2 sm3(vec3 p) { p = p * 96.0 - 0.5; vec3 i = floor(p), f = p - i, g = 1.0 - f, w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 2.0 / 3.0 - 0.5 * g * g * (2.0 - g), w3 = f * f * f / 6.0, s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / 96.0, b = (i + 1.5 + w3 / s1) / 96.0;
   vec2 x0 = mix(mix(texture(tN3, vec3(b.x, a.y, a.z)).rg, texture(tN3, a).rg, s0.x), mix(texture(tN3, vec3(b.x, b.y, a.z)).rg, texture(tN3, vec3(a.x, b.y, a.z)).rg, s0.x), 1.0 - s0.y);
   vec2 x1 = mix(mix(texture(tN3, vec3(b.x, a.y, b.z)).rg, texture(tN3, vec3(a.x, a.y, b.z)).rg, s0.x), mix(texture(tN3, b).rg, texture(tN3, vec3(a.x, b.y, b.z)).rg, s0.x), 1.0 - s0.y); return (mix(x1, x0, s0.z) - 0.47) * 1.28 + 0.47; }
+vec2 det(vec3 p) { return uN < 40.0 ? (texture(tN3, p).rg - 0.47) * 1.28 + 0.47 : sm3(p); }
 const float B0 = 1.15, B1 = 2.75;
 float dens(vec3 p, bool fine) { float h = (p.y - B0) / (B1 - B0); if (h < 0.0 || h > 1.0) return 0.0;
   vec3 q = vec3(p.x, p.y * 1.1, p.z) / 11.0 + vec3(uT * 0.00036, 0.0, uT * 0.00016); float big = texture(tN3, vec3(p.x, 0.0, p.z) / 53.0 + 0.37).r;
-  float cov = uCov * mix(0.35, 1.65, big); float n = sm3(q).r; float b = clamp((n - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0);
+  float cov = uCov * mix(0.35, 1.65, big); float n = fine ? sm3(q).r : det(q).r; float b = clamp((n - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0);
   b *= smoothstep(0.0, 0.10, h) * smoothstep(1.0, 0.30 + 0.4 * b, h); if (b <= 0.0) return 0.0;
-  if (fine) { float e = sm3(p / 2.6 + vec3(0.0, uT * 0.0005, 0.0)).g * 0.50 + sm3(p / 0.95 + 0.3).g * 0.30 + (uN < 40.0 ? 0.10 : sm3(p.zxy / 0.36 + 0.7).g * 0.20); e = clamp((e - 0.5) * 1.35 + 0.52, 0.0, 1.0); b = clamp(b - (1.0 - b) * e * mix(0.66, 0.95, uSoftC), 0.0, 1.0); b *= b * (3.0 - 2.0 * b) * 0.5 + 0.5; } return b; }
+  if (fine) { float e = det(p / 2.6 + vec3(0.0, uT * 0.0005, 0.0)).g * 0.40 + det(p / 0.95 + 0.3).g * 0.32 + det(p.zxy / 0.36 + 0.7).g * 0.18 + det(p.yzx / 0.15 + 0.2).g * 0.10; e = clamp((e - 0.5) * 1.35 + 0.52, 0.0, 1.0); b = clamp(b - (1.0 - b * 0.85) * e * mix(0.92, 1.05, uSoftC), 0.0, 1.0); b *= b * (3.0 - 2.0 * b) * 0.5 + 0.5; } return b; }
 void main() {
   float el = vUv.y * vUv.y * 0.5 * PI_, az = vUv.x * 2.0 * PI_; vec3 d = vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
   vec3 col = atm(d, uSunD, uS) * uSunI + atm(d, uMoonD, uM) * uMoonI * vec3(0.50, 0.77, 1.55); float A = 1.0;
@@ -42,12 +43,15 @@ void main() {
     float al = clamp(ci * 0.55 + ac * 0.62, 0.0, 0.85) * fade; vec3 Lac = uC2 * (0.13 + hg(cs, 0.6) * 0.6) * (0.55 + 0.45 * smoothstep(0.7, 0.3, cell)) + uAmbZ * 0.6; L = mix(L, Lac, clamp(ac / (ci + ac + 1e-3), 0.0, 1.0)); col = mix(col, L, al); A *= 1.0 - al * 0.85; }
   // cumulus
   if (d.y > 0.02 && uCov > 0.005) {
-    float t0 = B0 / d.y, t1 = min(B1 / d.y, t0 + 9.0); float dt = (t1 - t0) / uN, T = 1.0; vec3 S = vec3(0.0); float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float tw = 0.0, ww = 0.0;
-    float ph = mix(hg(cs, 0.62), hg(cs, -0.18), 0.35) + 0.035;
-    for (int i = 0; i < int(uN); i++) { float t = t0 + (float(i) + 0.35 + 0.3 * j) * dt; vec3 p = d * t; float r = dens(p, true); if (r <= 0.002) continue;
-      float tl = 0.0; for (int k = 1; k <= 4; k++) { float s = 0.055 * float(k * k); tl += dens(p + uKeyD * s, false) * 0.055 * float(2 * k - 1); }
+    // long strides through clear air, short ones inside a cloud: even slices would show as level lines across it
+    float t0 = B0 / d.y, t1 = min(B1 / d.y, t0 + 9.0), ds = (t1 - t0) / (uN * 0.5), df = min(ds, (uN < 40.0 ? 0.045 : 0.026) + 0.0042 * t0), T = 1.0; vec3 S = vec3(0.0); vec2 px = gl_FragCoord.xy; float j = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))), j2 = fract(j + 0.61803399 * mod(px.x + 2.0 * px.y, 5.0)); float tw = 0.0, ww = 0.0;
+    float ph = mix(hg(cs, 0.62), hg(cs, -0.18), 0.35) + 0.035; float t = t0 + ds * j, lo = t0; bool inside = false; int gap = 0;
+    for (int i = 0; i < int(uN * 4.0); i++) { if (t > t1) break; vec3 p = d * t;
+      if (!inside) { if (dens(p, false) > 0.0) { inside = true; gap = 0; t = max(t - ds, lo) + df * j2; } else t += ds; continue; }
+      float r = dens(p, true), dt = df; t += df; lo = t; if (r <= 0.002) { if (++gap > 7) inside = false; continue; } gap = 0;
+      float tl = 0.0; for (int k = 1; k <= 4; k++) { float s = 0.055 * float(k * k); tl += dens(p + uKeyD * s * (0.85 + 0.3 * j), false) * 0.055 * float(2 * k - 1); }
       float h = (p.y - B0) / (B1 - B0), ex = r * mix(19.0, 6.0, uSoftC); float sh = exp(-tl * 15.0) * 0.78 + exp(-tl * 3.4) * 0.22; vec3 L = uC1 * mix(ph * 2.6, ph * 1.4 + 0.16 * (1.0 - h) + 0.03, uSoftC) * sh * (1.0 - 0.55 * exp(-ex * 0.22)) + uAmbZ * (mix(0.30, 0.62, uSoftC) + 0.45 * h) + uGlow * vec3(1.0, 0.6, 0.32) * 0.35 * (1.0 - h);
-      float a = 1.0 - exp(-ex * dt); S += T * a * L; tw += t * T * a; ww += T * a; T *= 1.0 - a; if (T < 0.02) break; }
+      float a = 1.0 - exp(-ex * dt); S += T * a * L; tw += (t - df) * T * a; ww += T * a; T *= 1.0 - a; if (T < 0.02) break; }
     if (ww > 0.001) { float far = exp(-(tw / ww) / 26.0) * smoothstep(0.02, 0.10, d.y); col = mix(col, S + col * T, far); A *= mix(1.0, T, far); }
   }
   if (uOv > 0.001) { vec2 w = d.xz / (d.y + 0.11); float n = texture(tN3, vec3(w * 0.10 + uT * 0.0008, 0.25)).r * 0.6 + texture(tN3, vec3(w * 0.33, 0.6)).r * 0.27 + texture(tN3, vec3(w * 0.9, 0.1)).r * 0.13;
