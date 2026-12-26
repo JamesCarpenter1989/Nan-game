@@ -3,7 +3,7 @@
 // loadRider(ctx) -> Promise<rider>; createRider(ctx) -> the same rider at once, invisible until its first outfit is in.
 // rider: { group, outfits, setOutfit(id), setPose('stand'|'ride'), attachTo(bike), update(dt, {speed, steer, lean}), ready }
 import { lightShadows } from './shadowlod.js';
-import { fixSeat, splitRightLeg } from './seat.js';
+import { splitRightLeg } from './seat.js';
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -11,8 +11,7 @@ import { createPoser } from './pose.js';
 import { skinMaterial, eyeMaterial, hairMaterial, clothMaterial, plainMaterial, AMB, AMB_SKIN, STREET, useStreet } from './materials.js';
 
 export const OUTFITS = [
-  ['denim', 'Denim & olive'], ['doubledenim', 'Double denim'], ['sage', 'Sage & whites'], ['vest', 'Quilted vest'], ['cardigan', 'Cardigan & chinos'],
-  ['rider', 'Black rider'], ['trucker', 'Denim trucker'], ['anorak', 'Orange anorak'], ['bomber', 'Suede bomber'],
+  ['denim', 'Denim & olive'], ['doubledenim', 'Double denim'], ['sage', 'Sage & whites'],
 ].map(([id, name]) => ({ id, name }));
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const BASE = new URL('../../assets/rider2/', import.meta.url).href;
@@ -100,7 +99,7 @@ export function createRider(ctx, opt = {}) {
   /* ---------- outfits: loaded on demand, the old one stays on until the new one is complete ---------- */
   const cache = {}; let cur = null, want = null;
   async function buildOutfit(id) {
-    const G = await pack('outfit_' + id); await body; fixSeat(G); splitRightLeg(G, P.ix); const list = [], hide = G[Object.keys(G)[0]].userData.e.hide || [];
+    const G = await pack('outfit_' + id); await body; splitRightLeg(G, P.ix); const list = [], hide = G[Object.keys(G)[0]].userData.e.hide || [];
     for (const k in G) {
       const e = G[k].userData.e, M = e.mat, t = {}; await Promise.all([M.c && tex(M.c, true, M.rep).then((x) => { t.c = x; }), M.n && tex(M.n, false, M.rep).then((x) => { t.n = x; }), M.o && tex(M.o, false, M.rep).then((x) => { t.o = x; }), M.w && tex(M.w, false, true).then((x) => { t.w = x; })]);
       const mat = M.plain ? plainMaterial({ color: new THREE.Color(...M.plain), roughness: M.rough ?? 0.5, metalness: M.metal ?? 0, side: M.double ? THREE.DoubleSide : THREE.FrontSide }) : clothMaterial(t, U, M);

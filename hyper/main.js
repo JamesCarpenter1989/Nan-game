@@ -97,7 +97,7 @@ let camHeading = bike.state.heading;
 let mode = Q.get('view') === 'rider' ? 'viewer' : 'ride';
 const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
 const outfitsEl = $('outfits');
-const READY = ['denim', 'doubledenim', 'sage', 'vest', 'cardigan', 'rider', 'trucker', 'anorak', 'bomber']; // outfits rebuilt so far for the realistic rider
+const READY = ['denim', 'doubledenim', 'sage']; // outfits rebuilt so far for the realistic rider
 for (const o of rider.outfits) {
   if (P2 && !READY.includes(o.id)) continue;
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = o.name; b.dataset.id = o.id;
