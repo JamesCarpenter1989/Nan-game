@@ -4,13 +4,14 @@ import { createContact } from '../player/bike/physics.js';
 
 export const RIDE = {
   wheelbase: 1.32, mass: 300,
-  ratio: [0, 380, 255, 195, 160, 136],       // engine rpm per m/s of road speed; 0 is neutral
+  ratio: [0, 507, 340, 260, 213, 181],       // engine rpm per m/s of road speed; 0 is neutral. A third shorter than the real bike: every gear tops out 25% slower
+  pull: 0.60, hold: 0.75,                    // share of the engine that reaches the road, driving and on a shut throttle
   idle: 950, limit: 7200, over: 7700, red: 6500, full: 7600,      // the limiter cuts at `limit`; a downshift that would pass `over` is refused
   torque: 105, peak: 3500, grip: 9.2,               // Nm at the crank
   drag: 0.42, roll: 50,                      // N per (m/s)^2, N
   brake: 8.2, steerMax: 0.62, latAccel: 7.0, leanMax: 0.62,
   reverseSpeed: 1.6, reverseDelay: 0.4, stride: 1.36, // m of road for a step with each foot
-  rBody: 0.55, rFront: 0.42, frontOffset: 0.62, top: 52, topSpeed: 52,
+  rBody: 0.55, rFront: 0.42, frontOffset: 0.62, top: 40, topSpeed: 40,
 };
 const ORDER = [1, 0, 2, 3, 4, 5], LUG = [1, 1, 0.85, 0.62, 0.42, 0.28], RAD = Math.PI / 30, G = 9.81;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, k) => a + (b - a) * k;
@@ -62,7 +63,7 @@ export function createRide(state) {
       const bite = 1500 + 1700 * p.thr, slipping = p.thr > 0.02 && road < bite;             // the clutch slips until the road catches the engine
       const rpm = slipping ? bite : Math.max(T.idle, road);
       const l0 = LUG[p.gear], lug = clamp(l0 + (1 - l0) * road / 1900, 0, 1);                    // too high a gear: it only drags itself along
-      F = Math.min(burn * pull(rpm) * lug * R * RAD, T.grip * T.mass) - (1 - burn) * (9 + 15 * road / 7000) * R * RAD * smooth(950, 1900, road); // the back tyre can only take so much
+      F = Math.min(burn * pull(rpm) * T.pull * lug * R * RAD, T.grip * T.mass) - (1 - burn) * (9 + 15 * road / 7000) * T.hold * R * RAD * smooth(950, 1900, road); // the back tyre can only take so much
       p.rpm += (rpm - p.rpm) * ease(slipping ? 9 : 26, dt);
     } else if (R > 0 && p.shiftT > 0) p.rpm += (Math.max(T.idle, road) - p.rpm) * ease(15, dt);
     else { const want = T.idle + p.thr * (T.limit + 350 - T.idle), k = p.cut ? -9000 : 0; p.rpm += (want - p.rpm) * ease(want > p.rpm ? 4.2 : 2.6, dt) + k * dt; }
