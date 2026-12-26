@@ -4,6 +4,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createSky } from './sky.js';
 import { createPipeline } from './pipeline.js';
+import { dressPaint } from './carpaint.js';
 
 /* ---------- sun shadows whose edge widens with the distance to whatever casts them (the sun is a disc, not a point) ---------- */
 { const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', a = 'float getSunShadow(';
@@ -155,8 +156,8 @@ export async function loadWorld(ctx, env, o) {
   function material(name) {
     if (mats[name]) return mats[name];
     const leaf = LEAF(name), d = J.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || {};
-    const m = new THREE.MeshStandardMaterial({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
-    m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' };
+    const car = !o.low && (name === 'carpaint' || name === 'carglass'), m = new (car ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
+    m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' }; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
     if (d.set) {
       const signs = d.set === 'signs' || d.set === 'chain';
       if (!signs && !leaf) m.defines.MACRO = '';
@@ -172,7 +173,7 @@ export async function loadWorld(ctx, env, o) {
     if (name === 'line') { m.polygonOffset = true; m.polygonOffsetFactor = -2; }
     if (['signs', 'chain', 'paper', 'food'].includes(name) || d.set === 'signs') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; } // printed faces always win over the board behind
     if (emissive[name]) { const [c, n, b] = emissive[name]; m.emissive = new C3(c); ctx.night.mat(m, n, b); const it = ctx.night.items.at(-1); it.own = n; it.house = name === 'bulb'; }
-    patch(m, leaf ? 'leaf' : name === 'line' ? 'line' : 'std', { mean: t.mean, con: d.con });
+    patch(m, leaf ? 'leaf' : name === 'line' ? 'line' : 'std', { mean: t.mean, con: d.con }); if (car) dressPaint(m, name);
     return (mats[name] = m);
   }
 
