@@ -142,7 +142,7 @@ function frame() {
   readInput(dt);
   const s = bike.state;
   if (mode === 'ride') bike.update(dt, input, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
-  rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0 });
+  rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0, walk: mode === 'ride' ? phys.walk : 0, walkPh: phys.walkPh });
   if (mode === 'ride') ctl.draw(dt, phys, s.speed, input);
   street.update?.(dt);
   for (const f of ctx.updaters) f(dt, ctx);

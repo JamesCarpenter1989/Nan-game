@@ -18,10 +18,10 @@ Google Street View was used only as visual reference; no Google imagery is inclu
 Rider: body shape derived from the MakeHuman base mesh (CC0). Motorbike, clothes, gloves and hair modelled for this game.
 meshoptimizer by Arseny Kapoulkine (MIT) slims the geometry and the shadow shapes.
 
-Motorbike sounds: real recordings, cut into steady loops for this game.
-- Pulling and slowing: "Moto accelerating" by ElementRS2, freesound.org/s/343686, CC BY 4.0 (edited: cut, held at constant revs, looped)
-- Idle: Yamaha YBR 125 by 16HPanskaFantys_Tomas, freesound.org/s/499236, CC0. Starter: the same Yamaha, freesound.org/s/499231, CC0
-- Low revs: "Jerry Honda 125 slow follow & ride off" by 3bagbrew, freesound.org/s/574325, CC0
+Motorbike sounds: real recordings, cut and layered into the steady loops of a big parallel twin for this game.
+- Idle, and the firing strokes in every engine loop: "Triumph start and idle" by lonemonk, freesound.org/s/107228, CC BY 3.0, by way of the ESC-50 collection by Karol J. Piczak (edited: strokes cut out, re-timed to a 270 degree crank, layered, looped)
+- Pulling and slowing: "Moto accelerating" by ElementRS2, freesound.org/s/343686, CC BY 4.0 (edited: slowed down, doubled to two cylinders, held at constant revs, looped)
+- Starter: Yamaha YBR 125 by 16HPanskaFantys_Tomas, freesound.org/s/499231, CC0 (slowed down)
 - Side stand: "7-1 Motorcycle stand" by 16GPanskaMosnova_Lucie, freesound.org/s/498799, CC0
 - Tyres: "audi a4 b8 20tdi tyres asphalt medium speed mono" by Soundholder, freesound.org/s/425398, CC BY 3.0 (looped)
 - Wind: "Car Strong Wind Noise" by FunWithSound, freesound.org/s/439242, CC0

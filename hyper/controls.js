@@ -50,12 +50,12 @@ export function createControls({ onTouch } = {}) {
     z.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); }); z.addEventListener('pointerup', end); z.addEventListener('pointercancel', end); z.addEventListener('lostpointercapture', end); z.addEventListener('contextmenu', (e) => e.preventDefault()); ends.push(() => { if (id !== null) { id = null; up(); } });
   };
   const ends = []; let x0 = 0, y0 = 0, gy = 0, clicks = 0;
-  const STEER = 62, TWIST = 112, CLICK = 24, NEXT = 46; // thumb travel in px: full lock, full throttle, first gear change, each further one
+  const STEER = 62, TWIST = 112, CLICK = 18; // thumb travel in px: full lock, full throttle, a gear change
   track(zS, (e) => { x0 = e.clientX; st.steerHeld = true; st.steer = 0; }, (e) => {
     let d = e.clientX - x0; if (Math.abs(d) > STEER) { x0 = e.clientX - Math.sign(d) * STEER; d = Math.sign(d) * STEER; } // past full lock the centre follows, so turning back answers at once
     st.steer = Math.abs(d) < 3 ? 0 : d / STEER; if (Math.abs(d) > 20) used('steer');
   }, () => { st.steerHeld = false; hold = 0.45; });
-  track(zG, (e) => { gy = e.clientY; clicks = 0; st.gearHeld = true; }, (e) => { const d = gy - e.clientY; if (Math.abs(d) >= (clicks ? NEXT : CLICK)) { doShift(Math.sign(d)); gy = e.clientY; clicks++; } }, () => { st.gearHeld = false; });
+  track(zG, (e) => { gy = e.clientY; clicks = 0; st.gearHeld = true; }, (e) => { const d = gy - e.clientY; if (!clicks && Math.abs(d) >= CLICK) { clicks = 1; doShift(Math.sign(d)); } } /* one swipe, one gear: lift off before the next */, () => { st.gearHeld = false; });
   track(zR, (e) => { y0 = e.clientY; st.thrHeld = true; st.thr = 0; }, (e) => { const d = e.clientY - y0; if (d < 0) y0 = e.clientY; if (d > TWIST) y0 = e.clientY - TWIST; st.thr = clamp((d - 4) / (TWIST - 4), 0, 1); if (st.thr > 0.3) used('thr'); }, () => { st.thrHeld = false; st.thr = 0; });
   track(zB, () => { st.brake = 1; used('brake'); }, () => {}, () => { st.brake = 0; });
   const release = () => { for (const f of ends) f(); st.brake = st.thr = 0; }; addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
@@ -68,7 +68,7 @@ export function createControls({ onTouch } = {}) {
   }
   let pegY = yOf(0), shown = '';
   function draw(dt, p, speed, inp) {
-    const r = clamp((p.rpm || 0) / 9000, 0, 1); for (let i = 0; i < 15; i++) { const on = (i + 0.5) / 15 < r, red = i > 12; revs[i].set(red ? R : on ? A : C, on ? 1 : red ? 0.6 : 0.4); }
+    const r = clamp((p.rpm || 0) / (p.tune?.full || 9000), 0, 1); for (let i = 0; i < 15; i++) { const on = (i + 0.5) / 15 < r, red = i > 12; revs[i].set(red ? R : on ? A : C, on ? 1 : red ? 0.6 : 0.4); }
     say(num, String(Math.round(Math.abs(speed) * 3.6)));
     const s = inp.steer, e = Math.abs(s); for (let i = -6; i <= 6; i++) fan[i + 6].set(C, i === 0 || (i * s > 0 && (Math.abs(i) - 0.5) / 6 < e) ? 1 : 0.4);
     for (let i = 0; i < 9; i++) { const on = (i + 0.5) / 9 < inp.throttle; bars[i].set(on ? A : C, on ? 1 : 0.45); }

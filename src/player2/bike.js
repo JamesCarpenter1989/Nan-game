@@ -217,10 +217,23 @@ export async function loadBike(ctx, o = {}) {
     eye.set(state.x, ground.y + 0.95, state.z); for (const c of FACE) { c.position.copy(eye); c.updateMatrixWorld(true); }
     cap = { x: state.x, z: state.z, hour: hourNow(), pre: preNow() }; face = 0;
   }
+  // A new capture never replaces the old one in a single frame (the whole bike would blink): the two are faded into the map the bike uses.
+  let mixRT = null, mixM = null, mixPre = 1, fade = 1, from = -1;
+  function blend(dt) {
+    if (live < 0 || (fade >= 1 && mixRT)) return; const B = store[live], A = from >= 0 ? store[from] : B; fade = from < 0 ? 1 : Math.min(1, fade + dt / 0.45);
+    if (!mixRT) { // same layout as the captures: a cube with one blur level per mip
+      mixRT = pmrem._allocateTarget(); const G = pmrem._ggxMaterial; mixM = G.clone(); mixM.name = 'probeBlend'; mixM.uniforms = { a: { value: null }, b: { value: null }, k: { value: new THREE.Vector2() }, lod: { value: 0 } };
+      mixM.fragmentShader = 'varying vec3 vWorldDirection; uniform samplerCube a, b; uniform vec2 k; uniform float lod; void main() { vec3 d = normalize(vWorldDirection); gl_FragColor = vec4(textureLod(a, d, lod).rgb * k.x + textureLod(b, d, lod).rgb * k.y, 1.0); }';
+    }
+    const u = mixM.uniforms, e = fade * fade * (3 - 2 * fade), p = mixPre = preNow(); u.a.value = A.rt.texture; u.b.value = B.rt.texture; u.k.value.set((1 - e) * p / A.cap.pre, e * p / B.cap.pre);
+    const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+    for (let l = 0; l < mixRT.texture.mipmaps.length; l++) { u.lod.value = l; pmrem._cubeMapGenerator.render(mixRT, l, mixM); }
+    renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu;
+  }
   function stepProbe() { // called once a frame, before the picture is drawn
     if (!wantProbe || (ctx.env.quality && ctx.env.quality !== 'high')) return;
     if (face < 0) {
-      if (first++ < 3) return; const c = live < 0 ? null : store[live].cap;
+      if (first++ < 3 || fade < 1) return; const c = live < 0 ? null : store[live].cap;
       if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 12 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
     }
     const rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate;
@@ -230,16 +243,16 @@ export async function loadBike(ctx, o = {}) {
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(cubeRT, face); renderer.render(scene, street.probeCam ? street.probeCam(FACE[face]) : FACE[face]);
       renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; for (const q of shown) q.visible = true; face++;
     } else {
-      const k = live === 0 ? 1 : 0, S = (store[k] ||= { rt: null, cap: null }); S.rt = pmrem.fromCubemap(cubeRT.texture, S.rt); S.cap = cap; live = k; face = -1;
+      const k = live === 0 ? 1 : 0, S = (store[k] ||= { rt: null, cap: null }); S.rt = pmrem.fromCubemap(cubeRT.texture, S.rt); S.cap = cap; from = live; live = k; fade = from < 0 ? 1 : 0; face = -1;
     }
     renderer.setRenderTarget(rt, cf, mip);
   }
-  if (wantProbe) ctx.onUpdate(stepProbe);
+  if (wantProbe) ctx.onUpdate((dt) => { stepProbe(); blend(dt); });
   let envNow = null;
   function syncEnv() { // everything on the bike is lit by the scene: its own probe, else the street's capture, else the sky
-    const own = live >= 0 ? store[live] : null, far = own ? null : (o.env && o.env()) || null, e = own ? own.rt.texture : far;
+    const own = live >= 0 && mixRT ? store[live] : null, far = own ? null : (o.env && o.env()) || null, e = own ? mixRT.texture : far;
     if (e !== envNow) { const flip = !e !== !envNow; envNow = e; for (const m of mats) { m.envMap = e; if (flip) m.needsUpdate = true; } }
-    const k = own ? preNow() / own.cap.pre : far ? street?.mats?.carpaint?.envMapIntensity ?? 1 : 1; for (const m of mats) m.envMapIntensity = k;
+    const k = own ? preNow() / mixPre : far ? street?.mats?.carpaint?.envMapIntensity ?? 1 : 1; for (const m of mats) m.envMapIntensity = k;
   }
   function sync(dt) {
     syncEnv(); time += dt; const v = state.speed, av = Math.abs(v), n = ctx.env.night || 0; feel(dt);
@@ -250,7 +263,7 @@ export async function loadBike(ctx, o = {}) {
     wheelF.rotation.x = (wheelF.rotation.x - v * dt / J.rF) % (Math.PI * 2); wheelR.rotation.x = (wheelR.rotation.x - v * dt / J.rR) % (Math.PI * 2);
     chainS += v * dt / J.rR * 0.0789; setChain();
     // squat, dive, road and engine life
-    const pT = Math.max(-0.042, Math.min(0.03, phys.accel * 0.0042)); pitch += (pT - pitch) * (1 - Math.exp(-dt * 7));
+    const pT = Math.max(-0.042, Math.min(0.036, phys.accel * 0.0040)); pitch += (pT - pitch) * (1 - Math.exp(-dt * 7));
     const rough = Math.min(1, av / 9), target = -Math.abs(pitch) * 0.2 + Math.sin(time * 12.7) * Math.sin(time * 7.1 + 1) * 0.0028 * rough - phys.hit * 0.012;
     bobV += ((target - bob) * 160 - bobV * 15) * dt; bob += bobV * dt;
     const shake = Math.sin(time * engine.rpm / 120 * Math.PI * 2) * 0.0006 * (1 - rough * 0.7) * (1 - park);
@@ -271,7 +284,8 @@ export async function loadBike(ctx, o = {}) {
   function update(dt, input, bounds) {
     dt = Math.min(dt || 0, 0.05); parked = !!(input && input.park);
     if (dt > 0) {
-      const n = dt > 0.021 ? 2 : 1; for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, ctx.colliders);
+      const n = Math.max(dt > 0.021 ? 2 : 1, Math.ceil(Math.abs(state.speed) * dt / 0.28)); // short steps, so a fast bike never jumps through a wall
+      for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, ctx.colliders);
       if (state.speed > 0.4 && ground.slope) state.speed = Math.max(0.4, Math.min(TUNE.topSpeed * 1.06, state.speed - 9.81 * 0.55 * ground.slope * dt));
       engine.update(dt, state.speed, phys.thr, geared ? phys : null);
     }

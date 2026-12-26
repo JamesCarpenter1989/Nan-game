@@ -3,6 +3,7 @@
 // loadRider(ctx) -> Promise<rider>; createRider(ctx) -> the same rider at once, invisible until its first outfit is in.
 // rider: { group, outfits, setOutfit(id), setPose('stand'|'ride'), attachTo(bike), update(dt, {speed, steer, lean}), ready }
 import { lightShadows } from './shadowlod.js';
+import { fixSeat, splitRightLeg } from './seat.js';
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -59,7 +60,7 @@ export function createRider(ctx, opt = {}) {
     skeleton = new THREE.Skeleton(bones, P.rest.map((r) => new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z))); head = bones[P.ix.head];
   }
   function applyPose() { for (let i = 0; i < P.N; i++) { const b = bones[i], p = P.parent[i]; if (p < 0) { b.position.copy(P.P[i]); b.quaternion.copy(P.Q[i]); } else b.quaternion.copy(tmpQ.copy(P.Q[p]).invert().multiply(P.Q[i])); } }
-  const morphs = { blinkL: [], blinkR: [], ride: [], rideL: [] };
+  const morphs = { blinkL: [], blinkR: [], ride: [], rideL: [], rideR: [] };
   function add(geo, mat, parent = group) {
     const sk = !!geo.attributes.skinIndex, m = sk ? new THREE.SkinnedMesh(geo, mat) : new THREE.Mesh(geo, mat); m.name = geo.userData.e.name; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
     if (sk) { parent.add(m); m.bind(skeleton, bindM); } else parent.add(m);
@@ -99,7 +100,7 @@ export function createRider(ctx, opt = {}) {
   /* ---------- outfits: loaded on demand, the old one stays on until the new one is complete ---------- */
   const cache = {}; let cur = null, want = null;
   async function buildOutfit(id) {
-    const G = await pack('outfit_' + id), list = [], hide = G[Object.keys(G)[0]].userData.e.hide || [];
+    const G = await pack('outfit_' + id); await body; fixSeat(G); splitRightLeg(G, P.ix); const list = [], hide = G[Object.keys(G)[0]].userData.e.hide || [];
     for (const k in G) {
       const e = G[k].userData.e, M = e.mat, t = {}; await Promise.all([M.c && tex(M.c, true, M.rep).then((x) => { t.c = x; }), M.n && tex(M.n, false, M.rep).then((x) => { t.n = x; }), M.o && tex(M.o, false, M.rep).then((x) => { t.o = x; }), M.w && tex(M.w, false, true).then((x) => { t.w = x; })]);
       const mat = M.plain ? plainMaterial({ color: new THREE.Color(...M.plain), roughness: M.rough ?? 0.5, metalness: M.metal ?? 0, side: M.double ? THREE.DoubleSide : THREE.FrontSide }) : clothMaterial(t, U, M);
@@ -109,7 +110,7 @@ export function createRider(ctx, opt = {}) {
     return { id, list, hide };
   }
   const getOutfit = (id) => cache[id] ||= buildOutfit(id).catch((e) => { console.warn('rider2 outfit', id, e); delete cache[id]; return null; });
-  function show(o) { cur = o; for (const k in cache) cache[k].then((x) => { if (x) for (const m of x.list) m.visible = x === cur && (!m.userData.pose || m.userData.pose === pose); }); U.ride.value = pose === 'ride' ? 1 : 0; setMorph('ride', U.ride.value); setMorph('rideL', pose === 'ride' ? 1 - foot * 0.85 : 0); }
+  function show(o) { cur = o; for (const k in cache) cache[k].then((x) => { if (x) for (const m of x.list) m.visible = x === cur && (!m.userData.pose || m.userData.pose === pose); }); U.ride.value = pose === 'ride' ? 1 : 0; setMorph('ride', U.ride.value); setMorph('rideL', pose === 'ride' ? 1 - foot * 0.85 : 0); setMorph('rideR', pose === 'ride' ? 1 : 0); }
   async function setOutfit(id) { want = opt.any || OUTFITS.some((o) => o.id === id) ? id : OUTFITS[0].id; await body; const o = await getOutfit(want) || await getOutfit(OUTFITS[0].id); if (o && (want === id || !cur)) show(o); return o; }
 
   /* ---------- life ---------- */
@@ -119,11 +120,11 @@ export function createRider(ctx, opt = {}) {
   function attachTo(bk) { bike = bk; bk.group.add(group); group.position.set(0, 0, 0); group.rotation.set(0, 0, 0); group.scale.setScalar(1); dirtyLean = true; showGloves(); }
   function update(dt, s = {}) { if (STREET.on) group.getWorldPosition(STREET.uPos.value);
     T += dt; const k = 1 - Math.exp(-dt * 5); spd = lerp(spd, Math.abs(s.speed || 0), k); steerS = lerp(steerS, s.steer || 0, k); leanS = lerp(leanS, clamp(s.lean || 0, -0.7, 0.7), k);
-    const wantLook = clamp((s.steer || 0) * 1.5 + (s.lean || 0) * 0.7, -0.85, 0.85); look = lerp(look, wantLook, 1 - Math.exp(-dt * 3.4));
+    st.walk = s.walk || 0; st.walkPh = s.walkPh || 0; const wantLook = st.walk > 0.3 ? 0.8 : clamp((s.steer || 0) * 1.5 + (s.lean || 0) * 0.7, -0.85, 0.85); look = lerp(look, wantLook, 1 - Math.exp(-dt * 3.4));
     U.t.value = T; const w = clamp(spd / 14, 0, 1.2); U.hair.value = 0.0008 + w * 0.010; U.cloth.value = 0.0002 + w * 0.0042;
     if (!P) return;
     const slow = spd < 0.45 ? 1 : 0; foot = lerp(foot, slow, 1 - Math.exp(-dt * (slow ? 6 : 8)));
-    st.t = T; st.breath = Math.sin(T * 1.45) * 0.75 + Math.sin(T * 1.45 * 2 + 0.6) * 0.12; st.look = look; st.lean = leanS; st.speed01 = clamp(spd / 16, 0, 1); st.foot = foot; st.twist = lerp(st.twist || 0, s.throttle || 0, 1 - Math.exp(-dt * 16)); st.shift = lerp(st.shift || 0, s.shift || 0, 1 - Math.exp(-dt * 22)); st.brake = lerp(st.brake || 0, s.brake || 0, 1 - Math.exp(-dt * 12)); st.pitch = Math.sin(T * 0.31) * 0.012; if (pose === 'ride') setMorph('rideL', 1 - foot * 0.85);
+    st.t = T; st.breath = Math.sin(T * 1.45) * 0.75 + Math.sin(T * 1.45 * 2 + 0.6) * 0.12; st.look = look; st.lean = leanS; st.speed01 = clamp(spd / 16, 0, 1); st.foot = foot; st.twist = lerp(st.twist || 0, s.throttle || 0, 1 - Math.exp(-dt * 16)); st.shift = lerp(st.shift || 0, s.shift || 0, 1 - Math.exp(-dt * 22)); st.brake = lerp(st.brake || 0, s.brake || 0, 1 - Math.exp(-dt * 12)); st.pitch = Math.sin(T * 0.31) * 0.012; if (pose === 'ride') { setMorph('rideL', 1 - Math.max(foot, st.walk) * 0.85); setMorph('rideR', 1 - st.walk * 0.85); }
     if (pose === 'ride' && bike) { if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } P.ride(bike.anchors, st); }
     else { st.look = Math.sin(T * 0.21) * 0.16 + Math.sin(T * 0.53) * 0.05; P.stand(st); }
     applyPose();

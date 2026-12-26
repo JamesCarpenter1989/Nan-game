@@ -14,6 +14,9 @@ const _viewToLightMatrix = /*@__PURE__*/ new Matrix4();
 const _lightDirection = /*@__PURE__*/ new Vector3();
 const _up = /*@__PURE__*/ new Vector3();
 const _center = /*@__PURE__*/ new Vector3();
+const _anchor = /*@__PURE__*/ new Vector3();
+const _pinTo = /*@__PURE__*/ new Vector3();
+const _worldToLight = /*@__PURE__*/ new Matrix4();
 
 const _nearCorners = [
 	/*@__PURE__*/ new Vector3(),
@@ -80,6 +83,10 @@ class SunLightShadow extends LightShadow {
 		 */
 		this.isSunLightShadow = true;
 		this.splitDistance = 0;
+		// Nan: each cascade's texel grid is pinned to a world point near the viewer, so it turns about that point when the sun moves
+		// (about the far-off origin the whole grid would slide). The pin follows in whole texels: moving it never shifts the grid.
+		this.follow = new Vector3();
+		this._pins = [ new Vector3(), new Vector3() ];
 
 		this.mapSize.set( 1024, 1024 );
 
@@ -199,6 +206,7 @@ class SunLightShadow extends LightShadow {
 		if ( Math.abs( _up.dot( _lightDirection ) ) > 0.99 ) _up.set( 0, 0, 1 );
 
 		_lightOrientationMatrix.lookAt( _center.set( 0, 0, 0 ), _lightDirection, _up );
+		_worldToLight.copy( _lightOrientationMatrix ).transpose();
 		_viewToLightMatrix.copy( _lightOrientationMatrix ).transpose().multiply( viewCamera.matrixWorld );
 
 		// view frustum corners in light space; the rotation preserves distances,
@@ -288,8 +296,20 @@ class SunLightShadow extends LightShadow {
 				radius /= 1 - 1 / resolution;
 				const texelSizeX = 2 * radius / resolutionX;
 				const texelSizeY = 2 * radius / resolutionY;
-				_center.x = Math.round( _center.x / texelSizeX ) * texelSizeX;
-				_center.y = Math.round( _center.y / texelSizeY ) * texelSizeY;
+				const pin = this._pins[ i ];
+				_anchor.copy( pin ).applyMatrix4( _worldToLight );
+				if ( pin.distanceToSquared( this.follow ) > 36 ) {
+
+					_pinTo.copy( this.follow ).applyMatrix4( _worldToLight );
+					_anchor.x += Math.round( ( _pinTo.x - _anchor.x ) / texelSizeX ) * texelSizeX;
+					_anchor.y += Math.round( ( _pinTo.y - _anchor.y ) / texelSizeY ) * texelSizeY;
+					_anchor.z = _pinTo.z;
+					pin.copy( _anchor ).applyMatrix4( _lightOrientationMatrix );
+
+				}
+
+				_center.x = Math.round( ( _center.x - _anchor.x ) / texelSizeX ) * texelSizeX + _anchor.x;
+				_center.y = Math.round( ( _center.y - _anchor.y ) / texelSizeY ) * texelSizeY + _anchor.y;
 
 			}
 

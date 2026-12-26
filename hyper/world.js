@@ -14,10 +14,10 @@ import { createPipeline } from './pipeline.js';
       vec2 k = vec2( length( vec3( M[0][0], M[1][0], M[2][0] ) ), length( vec3( M[0][1], M[1][1], M[2][1] ) ) ); float kz = length( vec3( M[0][2], M[1][2], M[2][2] ) ); q.z += bias;
       vec2 tx = 1.0 / vec2( textureSize( sm, 0 ) ), lo = vec2( tile * 0.5, 0.0 ) + tx * 2.0, hi = vec2( tile * 0.5 + 0.5, 1.0 ) - tx * 2.0; float phi = 0.7, tanA = 0.0047 * soft;
       // how far away is the thing in the way? ask the depth map at growing distances
-      float d = 0.0, prev = 0.0, occ0 = 0.0; for ( int i = 0; i < 4; i ++ ) { float D = i == 0 ? 0.25 : i == 1 ? 1.6 : i == 2 ? 5.0 : 11.0; vec2 r = max( D * tanA * 1.8 * k, tx * 1.5 ); float o = 0.0;
+      float d = 0.0, prev = 0.0, occ0 = 0.0; for ( int i = 0; i < 4; i ++ ) { float D = i == 0 ? 0.25 : i == 1 ? 1.6 : i == 2 ? 5.0 : 11.0; vec2 r = max( D * tanA * 1.8 * k, tx * 2.4 ); float o = 0.0;
         for ( int j = 0; j < 5; j ++ ) o += 1.0 - texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 5, phi + float( i ) ) * r, lo, hi ), q.z - D * kz ) ); o /= 5.0; d += o * ( D - prev ); prev = D; occ0 += o; }
       if ( occ0 < 0.001 ) return 1.0; if ( occ0 > 3.999 ) return 0.0;
-      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 1.15 ); float s = 0.0; for ( int j = 0; j < 14; j ++ ) s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 14, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); return s / 14.0; }
+      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 2.1 ); float s = 0.0; for ( int j = 0; j < 14; j ++ ) s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 14, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); return s / 14.0; }
     #endif
     ` + a).replace(/float cascadeShadow = getShadow\([\s\S]*?shadowWorldPosition\s*\);/, `float cascadeShadow = 1.0;
           #if defined( SHADOWMAP_TYPE_PCF )
@@ -248,7 +248,7 @@ export async function loadWorld(ctx, env, o) {
   }
   /* ---------- light + look for the hour ---------- */
   renderer.toneMapping = THREE.AgXToneMapping;
-  if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.03; if (s.map) { s.map.dispose(); s.map = null; } }
+  if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.045; if (s.map) { s.map.dispose(); s.map = null; } }
   const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, P = J.probe, lamps = (J.lamps || []).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
   const L = { key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
@@ -279,7 +279,8 @@ export async function loadWorld(ctx, env, o) {
   function grade() {
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
     if (Math.abs(ctx.env.hour - capHour) > 0.6) wantCap = true;
-    if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; if (fr % perf.every === 0) s.needsUpdate = true; } if ((fr++ & 7) === 0) nearLamps();
+    if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = true; // every frame: a shadow that lags the bike by one frame flashes on and off
+      env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
     ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
@@ -291,15 +292,15 @@ export async function loadWorld(ctx, env, o) {
   }
   const col = new C3(); let lastI = -1, dT = 0.016;
   ctx.onUpdate((dt) => { dT = dt; T += dt; L.time = U.uTime.value = T; sky.update(dt); if (wantCap && capFace < 0) { wantCap = false; if (capHour < 0) capture(); else { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } } else if (capFace >= 0) capStep(); });
-  // speed guard: only ever thins far leaves and spaces out shadow updates. It never resizes the picture (that rebuilds every buffer and freezes)
-  const perf = { fps: 0, worst: 0, level: 0, every: 2, scale: renderer.getPixelRatio(), auto: !new URLSearchParams(location.search).has('full') };
+  // speed guard: only ever thins far leaves. It never resizes the picture (that rebuilds every buffer and freezes)
+  const perf = { fps: 0, worst: 0, level: 0, scale: renderer.getPixelRatio(), auto: !new URLSearchParams(location.search).has('full') };
   { let last = 0, n = 0, acc = 0, mx = 0, warm = 0, bad = 0, good = 0, tick = 0;
     const thin = (all) => { const p = ctx.camera.position, near = [16, 12, 8, 6][perf.level], low = [0.42, 0.34, 0.26, 0.2][perf.level]; for (const c of crowns) { const d = Math.max(0, Math.hypot(p.x - c.c.x, p.y - c.c.y, p.z - c.c.z) - c.r), k = all ? 1 : clamp(1 - (d - near) / 45, low, 1); c.mesh.geometry.setDrawRange(0, Math.floor(c.n * k / 3) * 3); } };
     env.render = (sc, cam) => { if (sc && sc.isCamera) { cam = sc; sc = scene; } if (tick++ % 4 === 0) thin(false);
       if (!pipe || ctx.env.quality !== 'high') envRender(sc, cam); else { renderer.info.reset(); pipe.render(sc || scene, cam || ctx.camera, L); }
       const now = performance.now(), d = now - last; last = now; if (d > 2500 || document.hidden) return; n++; acc += d; mx = Math.max(mx, d); warm += d;
       if (acc >= 1000) { perf.fps = n * 1000 / acc; perf.worst = mx; acc = n = mx = 0;
-        if (perf.auto && warm > 3000) { bad = perf.fps < 50 ? bad + 1 : 0; good = perf.fps > 58 ? good + 1 : 0; if (bad >= 3 && perf.level < 3) { perf.level++; bad = good = 0; } else if (good >= 20 && perf.level > 0) { perf.level--; bad = good = 0; } perf.every = perf.level + 2; } } }; }
+        if (perf.auto && warm > 3000) { bad = perf.fps < 50 ? bad + 1 : 0; good = perf.fps > 58 ? good + 1 : 0; if (bad >= 3 && perf.level < 3) { perf.level++; bad = good = 0; } else if (good >= 20 && perf.level > 0) { perf.level--; bad = good = 0; } } } }; }
   // everything the ride will need goes to the GPU now, behind the loading screen, not the first time it comes into view
   async function warmUp(cam) {
     scene.traverse((q) => { if (!q.userData.light && !q.userData.shadowLod && !(q.layers.mask & 2)) q.layers.enable(2); }); lightProbe = true; // reflections use the light shapes too
