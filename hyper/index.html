@@ -19,7 +19,7 @@
   :root { --m:max(16px,env(safe-area-inset-left),env(safe-area-inset-right)); --t:max(18px,calc(env(safe-area-inset-top) + 8px)); --b:max(8px,env(safe-area-inset-bottom)); }
   .bare { background:none; border:0; padding:12px; margin:-12px; color:#fffaf0; font:600 14px/1 inherit; font-family:inherit; text-shadow:0 1px 3px rgba(18,14,10,.75),0 0 2px rgba(18,14,10,.5); cursor:pointer; font-variant-numeric:tabular-nums; }
   #clock { left:var(--m); top:calc(var(--t) + 12px); font-size:14px; font-weight:600; }
-  #fps { left:var(--m); top:calc(var(--t) + 36px); font-size:11px; display:none; }
+  #fps { left:var(--m); top:calc(var(--t) + 36px); font-size:11px; line-height:1.35; white-space:pre; display:none; }
   #fps.on { display:block; }
   #dots { right:var(--m); top:calc(var(--t) + 8px); padding:14px 16px; margin:-14px -10px; }
   #dots i { display:block; width:5.2px; height:5.2px; border-radius:50%; background:#fffaf0; margin:1.8px 0; box-shadow:0 0 3px rgba(18,14,10,.7); }

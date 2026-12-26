@@ -56,7 +56,7 @@ void main() {
   gl_FragColor = vec4(max(col, 0.0), A);
 }`;
 const DOME_FRAG = /* glsl */`
-uniform sampler2D tPano, tPanoB; uniform float uFade; uniform vec3 uDiscS, uDiscM, uSunDir, uMoonDir, uGroundC; uniform float uEnv; varying vec3 vDir;
+uniform sampler2D tPano, tPanoB; uniform float uFade; uniform vec3 uDiscS, uDiscM, uSunDir, uMoonDir, uGroundC; uniform float uEnv, uMain; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir); float el = asin(clamp(d.y, -1.0, 1.0)); vec2 uv = vec2(fract(atan(d.z, d.x) / 6.2831853), sqrt(max(el, 0.0) / 1.5707963));
   vec2 pt = 0.75 / vec2(textureSize(tPano, 0)); vec2 pu = vec2(uv.x, max(uv.y, 0.012)); vec4 p = vec4(0.0); for (int i = 0; i < 4; i++) { vec2 q = pu + pt * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0); p += mix(textureLod(tPanoB, q, 0.0), textureLod(tPano, q, 0.0), uFade) * 0.25; } vec3 col = p.rgb; { float l = dot(col, vec3(0.25, 0.6, 0.15)); col *= 1.0 / (1.0 + 0.55 * max(l - 0.75, 0.0)); } // the film's shoulder near the sun keeps its colour
@@ -67,7 +67,7 @@ void main() {
     if (md > 0.0) { float nz = sin(q.x * 3.1 + 1.0) * sin(q.y * 2.3) * 0.5 + sin(q.x * 6.7 + q.y * 5.0) * 0.25; float face = smoothstep(1.0, 0.94, r) * (0.86 - 0.22 * smoothstep(-0.1, 0.5, nz)) * (0.8 + 0.2 * sqrt(max(0.0, 1.0 - r * r))); col += uDiscM * p.a * (face * 1.6 + exp(-r * 0.55) * 0.10 + exp(-r * 0.10) * 0.022); }
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.006 * (col + 0.02);
   }
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  col = max(col, 0.0); if (uMain > 0.5) col /= 1.0 + max(col.r, max(col.g, col.b)); gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -99,7 +99,7 @@ export async function createSky(ctx, env, base, low) {
 
   /* ---------- the dome takes over the sky material of src/env, so reflections use the same sky ---------- */
   const skyMesh = scene.getObjectByName('env:sky'), dome = skyMesh.material;
-  Object.assign(dome.uniforms, { tPano: { value: null }, tPanoB: { value: null }, uFade: { value: 1 }, uDiscS: { value: new V3() }, uDiscM: { value: new V3() }, uGroundC: { value: new V3() }, uMoonDir: { value: PU.uMoonD.value }, uSunDir: { value: PU.uSunD.value } });
+  Object.assign(dome.uniforms, { uMain: { value: 0 }, tPano: { value: null }, tPanoB: { value: null }, uFade: { value: 1 }, uDiscS: { value: new V3() }, uDiscM: { value: new V3() }, uGroundC: { value: new V3() }, uMoonDir: { value: PU.uMoonD.value }, uSunDir: { value: PU.uSunD.value } });
   dome.fragmentShader = DOME_FRAG; dome.needsUpdate = true;
   const mist = scene.getObjectByName('env:mist');
 
@@ -149,5 +149,5 @@ export async function createSky(ctx, env, base, low) {
     if (fade < 1) { fade = Math.min(1, fade + 1 / (TILES - 2)); dome.uniforms.uFade.value = fade; } // each finished sky melts into the next
     holdH = h; if (tile >= TILES) tile = 0; PU.uN.value = low ? 30 : 52; paint(1);
   }
-  return { S, update, dome, lut: look, noise: n3 };
+  return { dome,  S, update, dome, lut: look, noise: n3 };
 }

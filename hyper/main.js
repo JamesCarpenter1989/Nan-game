@@ -135,9 +135,16 @@ setMode(mode);
 
 // ---------- loop ----------
 const timer = new THREE.Timer(); timer.connect?.(document);
-let fpsAcc = 0, fpsN = 0;
+let fpsAcc = 0, fpsN = 0, dtS = 1 / 60, lag = 0;
+// even pacing: a 120 Hz screen shows a 50-70 fps game as a mix of 2- and 3-tick frames, which looks jittery. There, draw on every second tick: a steady 60
+let tPrev = 0, tDraw = 0, ticks = [], hz = 0; const free = Q.has('full');
+function loop(t) {
+  const d = t - tPrev; tPrev = t; if (d > 3 && d < 60) { ticks.push(d); if (ticks.length >= 90) { ticks.sort((a, b) => a - b); hz = 1000 / ticks[6]; ticks = []; } }
+  if (!free && hz > 108 && hz < 132 && t - tDraw < 1500 / hz) return; tDraw = t; frame();
+}
 function frame() {
-  timer.update(); const dt = Math.min(timer.getDelta(), 0.05);
+  timer.update(); const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
+  dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
   if (!clockPaused) setHour(hour + dt * HOURS_PER_SEC);
   readInput(dt);
   const s = bike.state;
@@ -176,8 +183,8 @@ function frame() {
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
 { const p = $('pct'); if (p) p.textContent = 'getting the bike ready'; await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
-renderer.setAnimationLoop(frame);
-{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? '📈 Hide FPS' : '📈 Show FPS'; try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => { show(!el.classList.contains('on')); menu(false); }; try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? ' · slowest ' + Math.round(p.worst) + ' ms · ' + 'saver ' + p.level : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
+renderer.setAnimationLoop(loop);
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? '📈 Hide FPS' : '📈 Show FPS'; try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => { show(!el.classList.contains('on')); menu(false); }; try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 900); }, 300);
 
 // test hooks

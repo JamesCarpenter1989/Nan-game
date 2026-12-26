@@ -26,6 +26,10 @@ import { dressPaint } from './carpaint.js';
           #endif`);
   if (!C[k].includes('cascadeShadow = 1.0')) console.warn('hyper: soft shadow patch missed'); }
 
+/* ---------- edges: the picture is smoothed (4 samples a pixel) before the camera squeezes sky and shade into one range, so a bright sky used to swallow a thin
+   dark wire and a single sunlit sample lit a whole pixel. While the main picture is drawn (fogNear says so) every material writes c / (1 + max c); pipeline.js undoes it. ---------- */
+{ const C = THREE.ShaderChunk; if (!C.fog_fragment.includes('8.5e4')) C.fog_fragment = '#ifdef USE_FOG\n if ( fogNear > 8.5e4 ) { vec3 sq_ = clamp( gl_FragColor.rgb, 0.0, 6e4 ); gl_FragColor.rgb = sq_ / ( 1.0 + max( sq_.r, max( sq_.g, sq_.b ) ) ); } else {\n' + C.fog_fragment.replace('#ifdef USE_FOG', '').replace(/#endif\s*$/, '') + '\n }\n#endif\n'; }
+
 const V3 = THREE.Vector3, C3 = THREE.Color, clamp = THREE.MathUtils.clamp;
 const LEAF = (m) => m.startsWith('leaf_');
 
@@ -38,7 +42,7 @@ export async function loadWorld(ctx, env, o) {
 
   /* ---------- shared uniforms: everything baked is relative and scaled here by the hour ---------- */
   const U = {
-    uSky: { value: new C3() }, uSun: { value: new C3() }, uSunW: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uSpec: { value: 1 },
+    uSky: { value: new C3() }, uSun: { value: new C3() }, uSunW: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uSpec: { value: 1 }, uPxl: { value: 0.001 },
     uSkyZ: { value: S.lobZ }, uSkyW: { value: S.lobW }, uSkyE: { value: S.lobE }, uSW: { value: new THREE.Vector4() }, uSW5: { value: 0 }, uHole: { value: [0, 1].map((i) => new THREE.Vector4(...(J.holes?.[i] || [1, 0, 1, 0]))) }, uLa: { value: 0 }, uLb: { value: 0 }, uSign: { value: 0 }, uDamp: { value: 0 }, uGLD: { value: null }, uLP: { value: Array.from({ length: 10 }, () => new V3()) }, uLC: { value: Array.from({ length: 10 }, () => new V3()) },
     uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) },
   };
@@ -58,7 +62,7 @@ export async function loadWorld(ctx, env, o) {
   /* ---------- shader patch ---------- */
   const PARS = /* glsl */`
     uniform vec3 uSky, uSun; uniform float uSunW, uNight, uSpec, uSign; uniform vec3 uMean; uniform float uCon;
-    varying vec3 vW; varying vec4 vAux; varying vec3 vTint;
+    varying vec3 vW; varying vec4 vAux; varying vec3 vTint; varying float vWire;
     float sq(float x) { return x * x; }`;
   const LIT = /* glsl */`
     { // baked light for the hour: bkD = sky and sun bounce, bkL = lamps
@@ -73,7 +77,7 @@ export async function loadWorld(ctx, env, o) {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, { uMean: { value: new V3(...(mat.mean || [1, 1, 1])) }, uCon: { value: mat.con ?? 1 } });
       s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-        attribute vec4 tint, aux, b0, b1, b2, b3, b4; varying vec3 vW, vTint, vDay, vLamp; varying vec4 vAux; varying float vVis; uniform float uTime, uSW5, uLa, uLb; uniform vec4 uSW; uniform vec3 uSkyZ, uSkyW, uSkyE, uSun;`)
+        attribute vec4 tint, aux, b0, b1, b2, b3, b4; varying vec3 vW, vTint, vDay, vLamp; varying vec4 vAux; varying float vVis; uniform float uTime, uSW5, uLa, uLb, uPxl; varying float vWire; uniform vec4 uSW; uniform vec3 uSkyZ, uSkyW, uSkyE, uSun;`)
         .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
         vTint = tint.rgb * tint.rgb; vAux = aux; vVis = b0.a;
         vDay = b0.rgb * b0.rgb * 1.5 * (uSkyZ * b3.a + uSkyW * b4.a + uSkyE * max(0.0, 1.0 - b3.a - b4.a)) + (dot(b1 * b1, uSW) + b2.r * b2.r * uSW5) * b2.gba * b2.gba * uSun;
@@ -82,6 +86,9 @@ export async function loadWorld(ctx, env, o) {
         #endif
         vLamp = (b3.rgb * b3.rgb * uLa + b4.rgb * b4.rgb * uLb) * 8.0;
         vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #ifdef WIRE // never thinner than a pixel and a half: widen it and let it fade by the same amount, so far wires turn soft grey and never break up
+          { float px = uPxl * length(cameraPosition - vW), r = 0.011, w = max(r, px * 0.75); transformed += normal * (w - r) / length(modelMatrix[0].xyz); vWire = clamp(r / w * 1.15, 0.0, 1.0); }
+        #endif
         { float w = aux.z * 0.09; float ph = dot(vW.xz, vec2(0.7, 0.9)); vec3 d = vec3(sin(uTime * 1.3 + ph) + 0.4 * sin(uTime * 3.7 + ph * 3.1), 0.25 * sin(uTime * 2.1 + ph * 2.0), cos(uTime * 1.1 + ph * 1.3)) * w; transformed += d / length(modelMatrix[0].xyz); }`);
       let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS + (kind === 'ground' ? GROUND_PARS : ' varying vec3 vDay, vLamp; varying float vVis;'));
       if (kind === 'ground') f = f.replace('#include <map_fragment>', GROUND_MAP).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <normal_fragment_maps>', GROUND_NORMAL).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + GROUND_LIGHT + LIT);
@@ -101,6 +108,9 @@ export async function loadWorld(ctx, env, o) {
           #else
             diffuseColor.rgb = vTint;
           #endif
+          #ifdef WIRE
+            diffuseColor.a = vWire;
+          #endif
           { float lw = vAux.y * (1.0 - smoothstep(0.02, 0.55, vW.y));
             #if defined(USE_MAP) && !defined(LEAFY)
               float nz = dot(texture2D(map, vW.xz * 0.21 + vW.y * vec2(0.13, 0.4)).rgb, vec3(0.333)) / dot(uMean, vec3(0.333)); lw *= smoothstep(0.75, 1.25, nz + (0.3 - vW.y) * 0.9);
@@ -114,7 +124,7 @@ export async function loadWorld(ctx, env, o) {
       }
       s.fragmentShader = f;
     };
-    m.customProgramCacheKey = () => 'hyper-' + kind + (m.defines?.MACRO ? 'm' : '') + (m.defines?.LOCALENV ? 'l' : '');
+    m.customProgramCacheKey = () => 'hyper-' + kind + (m.defines?.MACRO ? 'm' : '') + (m.defines?.LOCALENV ? 'l' : '') + (m.defines?.WIRE ? 'w' : '');
     return m;
   }
 
@@ -172,6 +182,7 @@ export async function loadWorld(ctx, env, o) {
     if (name === 'crack') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.transparent = true; m.opacity = 0.72; m.depthWrite = false; }
     if (name === 'line') { m.polygonOffset = true; m.polygonOffsetFactor = -2; }
     if (['signs', 'chain', 'paper', 'food'].includes(name) || d.set === 'signs') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; } // printed faces always win over the board behind
+    if (name === 'rope' && !o.low) { m.transparent = true; m.depthWrite = false; m.defines.WIRE = ''; }
     if (emissive[name]) { const [c, n, b] = emissive[name]; m.emissive = new C3(c); ctx.night.mat(m, n, b); const it = ctx.night.items.at(-1); it.own = n; it.house = name === 'bulb'; }
     patch(m, leaf ? 'leaf' : name === 'line' ? 'line' : 'std', { mean: t.mean, con: d.con }); if (car) dressPaint(m, name);
     return (mats[name] = m);
@@ -196,7 +207,7 @@ export async function loadWorld(ctx, env, o) {
     const src = g.attributes.uv, uv = new Float32Array(e.n2 * 2); for (let i = 0; i < e.n2; i++) { uv[i * 2] = e.ul[0] + src.array[i * 2] * e.us[0]; uv[i * 2 + 1] = e.ul[1] + src.array[i * 2 + 1] * e.us[1]; }
     { const at = new THREE.BufferAttribute(uv, 2); at.onUpload(free); g.setAttribute('uv', at); }
     g.computeBoundingSphere(); g.attributes.position.onUpload(free); g.index.onUpload(free); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.name = e.mat + ':' + e.zone;
-    mesh.castShadow = !['glass', 'crack', 'line', 'tile', 'bulb', 'lampw', 'rope', 'leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'food', 'paper', 'crack', 'brick'].includes(e.mat) && e.zone !== 'far' && !(e.zone === 'veg' && ['leaf_shrub3', 'leaf_calathea', 'leaf_fern', 'leaf_anthurium'].includes(e.mat)) && !(e.zone === 'ground' && e.mat !== 'kerb'); mesh.receiveShadow = true;
+    mesh.castShadow = !['glass', 'crack', 'line', 'tile', 'bulb', 'lampw', 'rope', 'leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'food', 'paper', 'crack', 'brick'].includes(e.mat) && (e.zone !== 'far' || !!e.sh) && !(e.zone === 'veg' && ['leaf_shrub3', 'leaf_calathea', 'leaf_fern', 'leaf_anthurium'].includes(e.mat)) && !(e.zone === 'ground' && e.mat !== 'kerb'); mesh.receiveShadow = true;
     if (e.mat === 'crack') mesh.renderOrder = 1; if (e.mat === 'line') mesh.renderOrder = 2; if (e.mat === 'glass') mesh.renderOrder = 5;
     if (LEAF(e.mat) || ['rope', 'crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) { if (e.zone !== 'far' && e.zone !== 'trees') small.push(mesh); }
     if (mesh.castShadow && !o.low && (e.sh || LEAF(e.mat))) { // the shadow map gets a far lighter shape on the same vertices
@@ -236,7 +247,7 @@ export async function loadWorld(ctx, env, o) {
   const SHINY = ['carpaint', 'carglass', 'glass', 'chrome', 'tilew'].map((k) => mats[k]).filter(Boolean);
   let cube = null, pm = null, capHour = -99, capFace = -1, capPreN = 1, capK = 0; const envRTs = [null, null];
   const FAR_SKIP = small, hideForProbe = (v) => { for (const m of FAR_SKIP) m.visible = !v; };
-  let capStop = 0, lightProbe = false; const probeCam = (c) => { if (lightProbe) { c.layers.set(1); c.layers.enable(2); } return c; };
+  let capTick = 0, capStop = 0, lightProbe = false; const probeCam = (c) => { if (lightProbe) { c.layers.set(1); c.layers.enable(2); } return c; };
   function capture() {
     if (o.low) return; if (capFace < 0) { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } while (capFace >= 0) capStep();
   }
@@ -251,7 +262,7 @@ export async function loadWorld(ctx, env, o) {
   renderer.toneMapping = THREE.AgXToneMapping;
   if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.045; if (s.map) { s.map.dispose(); s.map = null; } }
   const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, P = J.probe, lamps = (J.lamps || []).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
-  const L = { key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
+  const L = { main: (on) => { scene.fog.near = on ? 9e4 : 8e4; sky.dome.uniforms.uMain.value = on ? 1 : 0; }, key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
   const F6 = Array.from({ length: 6 }, () => new V3()), sq = (v, k) => (v / 255) ** 2 * k;
   function probeAt(x, z, out) {
@@ -281,7 +292,7 @@ export async function loadWorld(ctx, env, o) {
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
     if (Math.abs(ctx.env.hour - capHour) > 0.6) wantCap = true;
     if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = true; // every frame: a shadow that lags the bike by one frame flashes on and off
-      env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
+      if (sunNow.dot(S.key) < 0.9995) sunNow.copy(S.key); else sunNow.lerp(S.key, 1 - Math.exp(-dT * 1.6)).normalize(); env.sunCascades.position.copy(sunNow); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
     ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
@@ -289,16 +300,16 @@ export async function loadWorld(ctx, env, o) {
     const want = clamp(Math.pow(Math.max(here, 1e-4) / Math.max(open, 1e-4), -0.22), 0.86, 1.42); adapt += (want - adapt) * Math.min(1, dT * 1.6 + (fr < 4 ? 1 : 0)); renderer.toneMappingExposure = (1.12 - 0.07 * S.clear) * adapt;
     if (scene.environment !== envSeen) { envSeen = scene.environment; preEnv = S.pre; }
     for (const m of SHINY) if (m.envMap) m.envMapIntensity = S.pre / capPre;
-    if (hi) { scene.fog.near = 9e4; scene.fog.far = 1e5; } else { const k = S.mist; scene.fog.color.setRGB(S.avg.x, S.avg.y, S.avg.z).lerp(col.setRGB(L.amb.x * 1.6, L.amb.y * 1.6, L.amb.z * 1.6), k * 0.8); scene.fog.near = 30 - 24 * k; scene.fog.far = 1500 - 1220 * k; }
+    if (hi) { scene.fog.near = 8e4; scene.fog.far = 1e5; } else { const k = S.mist; scene.fog.color.setRGB(S.avg.x, S.avg.y, S.avg.z).lerp(col.setRGB(L.amb.x * 1.6, L.amb.y * 1.6, L.amb.z * 1.6), k * 0.8); scene.fog.near = 30 - 24 * k; scene.fog.far = 1500 - 1220 * k; }
   }
-  const col = new C3(); let lastI = -1, dT = 0.016;
-  ctx.onUpdate((dt) => { dT = dt; T += dt; L.time = U.uTime.value = T; sky.update(dt); if (wantCap && capFace < 0) { wantCap = false; if (capHour < 0) capture(); else { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } } else if (capFace >= 0) capStep(); });
+  const col = new C3(), sunNow = new V3(0, 1, 0); let lastI = -1, dT = 0.016;
+  ctx.onUpdate((dt) => { dT = dt; T += dt; L.time = U.uTime.value = T; sky.update(dt); if (wantCap && capFace < 0) { wantCap = false; if (capHour < 0) capture(); else { capFace = 0; capPreN = S.pre; capHour = ctx.env.hour; } } else if (capFace >= 0 && (capTick++ % 3 === 0)) capStep(); });
   // speed guard: only ever thins far leaves. It never resizes the picture (that rebuilds every buffer and freezes)
   const perf = { fps: 0, worst: 0, level: 0, scale: renderer.getPixelRatio(), auto: !new URLSearchParams(location.search).has('full') };
   { let last = 0, n = 0, acc = 0, mx = 0, warm = 0, bad = 0, good = 0, tick = 0;
     const thin = (all) => { const p = ctx.camera.position, near = [16, 12, 8, 6][perf.level], low = [0.42, 0.34, 0.26, 0.2][perf.level]; for (const c of crowns) { const d = Math.max(0, Math.hypot(p.x - c.c.x, p.y - c.c.y, p.z - c.c.z) - c.r), k = all ? 1 : clamp(1 - (d - near) / 45, low, 1); c.mesh.geometry.setDrawRange(0, Math.floor(c.n * k / 3) * 3); } };
     env.render = (sc, cam) => { if (sc && sc.isCamera) { cam = sc; sc = scene; } if (tick++ % 4 === 0) thin(false);
-      if (!pipe || ctx.env.quality !== 'high') envRender(sc, cam); else { renderer.info.reset(); pipe.render(sc || scene, cam || ctx.camera, L); }
+      if (!pipe || ctx.env.quality !== 'high') envRender(sc, cam); else { renderer.info.reset(); { const c = cam || ctx.camera; U.uPxl.value = 2 * Math.tan(c.fov * Math.PI / 360) / renderer.domElement.height; } pipe.render(sc || scene, cam || ctx.camera, L); }
       const now = performance.now(), d = now - last; last = now; if (d > 2500 || document.hidden) return; n++; acc += d; mx = Math.max(mx, d); warm += d;
       if (acc >= 1000) { perf.fps = n * 1000 / acc; perf.worst = mx; acc = n = mx = 0;
         if (perf.auto && warm > 3000) { bad = perf.fps < 50 ? bad + 1 : 0; good = perf.fps > 58 ? good + 1 : 0; if (bad >= 3 && perf.level < 3) { perf.level++; bad = good = 0; } else if (good >= 20 && perf.level > 0) { perf.level--; bad = good = 0; } } } }; }

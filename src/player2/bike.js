@@ -206,7 +206,7 @@ export async function loadBike(ctx, o = {}) {
   /* ---------- a light probe that travels with the bike ----------
      The street is captured from where the bike is, one cube face per frame, then blurred for the materials: seven light frames
      every few metres instead of one heavy one. Until the first is ready the street's own capture (or the sky) is used. */
-  const street = o.street, wantProbe = !!street && !o.low, FACE = [], shown = []; let cubeRT = null, pmrem = null, face = -1, cap = null, live = -1, first = 0; const store = [null, null], at0 = V(0, 0, 0), eye = V(0, 0, 0);
+  const street = o.street, wantProbe = !!street && !o.low, FACE = [], shown = []; let cubeRT = null, pmrem = null, face = -1, tickP = 0, cap = null, live = -1, first = 0; const store = [null, null], at0 = V(0, 0, 0), eye = V(0, 0, 0);
   const preNow = () => street?.sky?.S?.pre ?? 1, hourNow = () => ctx.env.hour ?? 0;
   function startProbe() {
     if (!cubeRT) {
@@ -234,8 +234,9 @@ export async function loadBike(ctx, o = {}) {
     if (!wantProbe || (ctx.env.quality && ctx.env.quality !== 'high')) return;
     if (face < 0) {
       if (first++ < 3 || fade < 1) return; const c = live < 0 ? null : store[live].cap;
-      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 12 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
+      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 16 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
     }
+    if (tickP++ % 3) return; // one side of the reflection every third frame, so no frame has to carry much extra
     const rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate;
     if (face < 6) { // bike and rider stay out of their own reflections; hide the meshes only, so the lights (and shader programs) stay put
       shown.length = 0; group.traverse((q) => { if ((q.isMesh || q.isSprite) && q.visible) { shown.push(q); q.visible = false; } }); for (const q of street.small || []) if (q.visible) { shown.push(q); q.visible = false; }
