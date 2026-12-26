@@ -9,7 +9,7 @@ export const RIDE = {
   torque: 105, peak: 3500, grip: 9.2,               // Nm at the crank
   drag: 0.42, roll: 50,                      // N per (m/s)^2, N
   brake: 8.2, steerMax: 0.62, latAccel: 7.0, leanMax: 0.62,
-  reverseSpeed: 0.85, reverseDelay: 0.4, stride: 0.72, // m of road for a step with each foot
+  reverseSpeed: 1.6, reverseDelay: 0.4, stride: 1.36, // m of road for a step with each foot
   rBody: 0.55, rFront: 0.42, frontOffset: 0.62, top: 52, topSpeed: 52,
 };
 const ORDER = [1, 0, 2, 3, 4, 5], LUG = [1, 1, 0.85, 0.62, 0.42, 0.28], RAD = Math.PI / 30, G = 9.81;
@@ -76,7 +76,7 @@ export function createRide(state) {
       if (v < 0.03 && bIn > 0.5 && tIn < 0.05 && input.park !== true) { p.revT += dt; if (p.revT > T.reverseDelay) p.reversing = true; } else p.revT = 0; // stopped and still holding: paddle it back
     } else {
       p.skid = 0; p.brk = 0; const want = bIn > 0.3 && tIn < 0.05 && input.park !== true ? -T.reverseSpeed * bIn * (1 + 0.22 * Math.cos(p.walkPh * 4 * Math.PI)) : 0, // each push of a foot gives a little surge
-        rate = want < v ? 1.3 : 4;
+        rate = want < v ? 2.4 : 5;
       v += clamp(want - v, -rate * dt, rate * dt); if (want === 0 && v > -0.02) { v = 0; p.reversing = false; p.revT = 0; }
     }
     p.walk += ((p.reversing ? 1 : 0) - p.walk) * ease(p.reversing ? 7 : 5, dt); p.walkPh += Math.abs(Math.min(v, 0)) * dt / T.stride;

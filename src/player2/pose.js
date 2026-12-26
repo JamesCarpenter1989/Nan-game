@@ -76,7 +76,7 @@ export function createPoser(THREE, rig) {
       arm(s, V(S.x + g * (0.083 + br * 0.002), S.y - 0.502, S.z - (s === 'L' ? 0.055 : 0.03) + sw * 0.004), V(g * 0.35, 0, 1), handQ(s, fw, pn)); fingers(s, [[0.12, 0.35, 0.2], [0.2, 0.42, 0.22], [0.26, 0.46, 0.25], [0.3, 0.48, 0.28]], 0.02, [0.05, 0.12, 0.1, 0.1]); }
     rest.forEach((_, i) => follow(i));
   }
-  const STEP = 0.72, grip = {}, XAX = V(1, 0, 0); let leanA = 0.22;
+  const STEP = 0.9, grip = {}, XAX = V(1, 0, 0); let leanA = 0.22;
   // where the wrist must be so that the palm sits on the grip
   function gripWrist(s, g, twist = 0) { // twist: the throttle hand rolls the grip back, knuckles up and wrist down
     const x = s === 'L' ? -1 : 1, fw = V(-x * 0.17, -0.16, -1).normalize(), pn = V(0, -1, 0.12); if (twist) for (const v of [fw, pn]) v.applyAxisAngle(XAX, twist); const hq = handQ(s, fw, pn), L = limb[s];
