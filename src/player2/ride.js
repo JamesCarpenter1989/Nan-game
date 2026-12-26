@@ -4,14 +4,14 @@ import { createContact } from '../player/bike/physics.js';
 
 export const RIDE = {
   wheelbase: 1.32, mass: 300,
-  ratio: [0, 507, 340, 260, 213, 181],       // engine rpm per m/s of road speed; 0 is neutral. A third shorter than the real bike: every gear tops out 25% slower
-  pull: 0.60, hold: 0.75,                    // share of the engine that reaches the road, driving and on a shut throttle
+  ratio: [0, 596, 400, 306, 250, 213],       // engine rpm per m/s of road speed; 0 is neutral. Shorter than the real bike in every gear, so it tops out at 120 km/h
+  pull: 0.51, hold: 0.64,                    // share of the engine that reaches the road, driving and on a shut throttle
   idle: 950, limit: 7200, over: 7700, red: 6500, full: 7600,      // the limiter cuts at `limit`; a downshift that would pass `over` is refused
   torque: 105, peak: 3500, grip: 9.2,               // Nm at the crank
   drag: 0.42, roll: 50,                      // N per (m/s)^2, N
   brake: 8.2, steerMax: 0.62, latAccel: 7.0, leanMax: 0.62,
   reverseSpeed: 1.6, reverseDelay: 0.4, stride: 1.36, // m of road for a step with each foot
-  rBody: 0.55, rFront: 0.42, frontOffset: 0.62, top: 40, topSpeed: 40,
+  rBody: 0.55, rFront: 0.42, frontOffset: 0.62, top: 33.33, topSpeed: 33.33,
 };
 const ORDER = [1, 0, 2, 3, 4, 5], LUG = [1, 1, 0.85, 0.62, 0.42, 0.28], RAD = Math.PI / 30, G = 9.81;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, k) => a + (b - a) * k;
