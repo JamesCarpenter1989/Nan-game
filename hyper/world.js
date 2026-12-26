@@ -4,6 +4,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createSky } from './sky.js';
 import { createPipeline } from './pipeline.js';
+import { createCars } from './cars.js';
 import { dressPaint } from './carpaint.js';
 
 /* ---------- sun shadows whose edge widens with the distance to whatever casts them (the sun is a disc, not a point) ---------- */
@@ -193,6 +194,7 @@ export async function loadWorld(ctx, env, o) {
   const root = new THREE.Group(); root.name = 'hyper'; scene.add(root);
   const SZ = { pos: [8, 4, Uint16Array, 0], nrm: [4, 4, Int8Array, 1], uv: [4, 2, Uint16Array, 0], tint: [4, 4, Uint8Array, 1], aux: [4, 4, Uint8Array, 1], b0: [4, 4, Uint8Array, 1], b1: [4, 4, Uint8Array, 1], b2: [4, 4, Uint8Array, 1], b3: [4, 4, Uint8Array, 1], b4: [4, 4, Uint8Array, 1] };
   const NAME = { pos: 'position', nrm: 'normal' };
+  const newCars = !o.low && new URLSearchParams(location.search).get('cars') === '2'; let probeFn = null; const parked = newCars ? await createCars(o.base, { renderer, probeAt: (...a) => probeFn(...a) }) : null;
   let tris = 0; const small = [], crowns = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
   for (const e of J.meshes) {
     if (o.low && ['leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'rope'].includes(e.mat) && e.zone !== 'street') continue;
@@ -202,6 +204,8 @@ export async function loadWorld(ctx, env, o) {
       const at = new THREE.BufferAttribute(new A(out.buffer), it, !!norm); if (k !== 'pos' && k !== 'uv') at.onUpload(free); g.setAttribute(NAME[k] || k, at);
     }
     const ix = new Uint8Array(e.i * 4); MeshoptDecoder.decodeIndexBuffer(ix, e.i, 4, B.subarray(e.idx[0], e.idx[0] + e.idx[1])); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix.buffer), 1));
+    const cull = parked && e.zone === 'cars' ? (a) => { const p = g.attributes.position.array, out = []; for (let i = 0; i < a.length; i += 3) { const v = [0, 1, 2].map((c) => e.lo[c] + (p[a[i] * 4 + c] + p[a[i + 1] * 4 + c] + p[a[i + 2] * 4 + c]) / 3 * e.sc); if (!parked.inside(...v)) out.push(a[i], a[i + 1], a[i + 2]); } return new Uint32Array(out); } : null; // the hand-made cars leave their place to the real ones
+    if (cull) { const k = cull(g.index.array); if (!k.length) { g.dispose(); continue; } g.setIndex(new THREE.BufferAttribute(k, 1)); }
     // positions / uvs are quantised: fold the scale into the mesh matrix and a texture transform
     const m = material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat), mesh = new THREE.Mesh(g, m); mesh.position.set(...e.lo); mesh.scale.setScalar(e.sc);
     const src = g.attributes.uv, uv = new Float32Array(e.n2 * 2); for (let i = 0; i < e.n2; i++) { uv[i * 2] = e.ul[0] + src.array[i * 2] * e.us[0]; uv[i * 2 + 1] = e.ul[1] + src.array[i * 2 + 1] * e.us[1]; }
@@ -212,7 +216,7 @@ export async function loadWorld(ctx, env, o) {
     if (LEAF(e.mat) || ['rope', 'crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) { if (e.zone !== 'far' && e.zone !== 'trees') small.push(mesh); }
     if (mesh.castShadow && !o.low && (e.sh || LEAF(e.mat))) { // the shadow map gets a far lighter shape on the same vertices
       const sg = new THREE.BufferGeometry(); for (const k in g.attributes) sg.setAttribute(k, g.attributes[k]); sg.boundingSphere = g.boundingSphere;
-      if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
+      if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(cull ? cull(new Uint32Array(sx.buffer)) : new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
       const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); mesh.castShadow = false; mesh.userData.light = true; }
     if (LEAF(e.mat)) crowns.push({ mesh, n: e.i, r: g.boundingSphere.radius * e.sc, c: g.boundingSphere.center.clone().multiplyScalar(e.sc).add(mesh.position) });
     root.add(mesh); tris += e.i / 3;
@@ -244,7 +248,7 @@ export async function loadWorld(ctx, env, o) {
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * H.nx + i, D = H.d; return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - v) + (D[k + H.nx] * (1 - u) + D[k + H.nx + 1] * u) * v) / 100;
   };
   /* ---------- reflections of the street itself for car paint, glass and glazed tiles ---------- */
-  const SHINY = ['carpaint', 'carglass', 'glass', 'chrome', 'tilew'].map((k) => mats[k]).filter(Boolean);
+  const SHINY = ['carpaint', 'carglass', 'glass', 'chrome', 'tilew'].map((k) => mats[k]).filter(Boolean).concat(parked ? parked.mats : []);
   let cube = null, pm = null, capHour = -99, capFace = -1, capPreN = 1, capK = 0; const envRTs = [null, null];
   const FAR_SKIP = small, hideForProbe = (v) => { for (const m of FAR_SKIP) m.visible = !v; };
   let capTick = 0, capStop = 0, lightProbe = false; const probeCam = (c) => { if (lightProbe) { c.layers.set(1); c.layers.enable(2); } return c; };
@@ -273,11 +277,12 @@ export async function loadWorld(ctx, env, o) {
     return vis;
   }
   const lm = (v) => v.x * 0.25 + v.y * 0.6 + v.z * 0.15, foc = new V3(), cp = new V3(), SH = J.sunh || [6.9, 8.8, 12.4, 16, 17.9]; let adapt = 1, ver = -1, preEnv = 1, envSeen = null, fr = 0, wantCap = false, T = 0, capPre = 1, nearT = 0;
+  probeFn = probeAt; if (parked) root.add(parked.group);
   function solveHour() { // everything that only changes with the clock
     ver = S.version; const h = ctx.env.hour, el = S.sunEl; let i = 0; while (i < 3 && h > SH[i + 1]) i++; const f = clamp((h - SH[i]) / (SH[i + 1] - SH[i]), 0, 1), sunUp = clamp((el + 1.5) / 3, 0, 1), w = [0, 0, 0, 0, 0]; w[i] = 1 - f; w[i + 1] += f;
     if (el > -2.5) U.uSun.value.setRGB(S.sunE.x, S.sunE.y, S.sunE.z); else U.uSun.value.setRGB(S.keyC.x, S.keyC.y, S.keyC.z); const kk = el > -2.5 ? sunUp : 0.35; // moon: borrow a little generic bounce
     U.uSW.value.set(w[0] * kk, w[1] * kk, w[2] * kk, w[3] * kk); U.uSW5.value = w[4] * kk; U.uGL1.value = gSun[i]; U.uGL2.value = gSun[i + 1]; U.uSunW.value = f;
-    U.uSky.value.setRGB(S.sky.x, S.sky.y, S.sky.z); U.uLa.value = S.lampA; U.uLb.value = S.lampB; U.uNight.value = Math.max(0.12 + 0.88 * S.night, 0.001); U.uSign.value = 0.62 * S.on * (0.5 + 0.5 * S.night); U.uSpec.value = 1; mixLamps();
+    U.uSky.value.setRGB(S.sky.x, S.sky.y, S.sky.z); U.uLa.value = S.lampA; U.uLb.value = S.lampB; U.uNight.value = Math.max(0.12 + 0.88 * S.night, 0.001); U.uSign.value = 0.62 * S.on * (0.5 + 0.5 * S.night); U.uSpec.value = 1; mixLamps(); parked?.light();
     U.uDamp.value = clamp(0.30 * S.night + 0.75 * S.mist + 0.55 * (ctx.env.weather?.rain || 0), 0, 1);
     const m = Math.max(S.keyC.x, S.keyC.y, S.keyC.z, 1e-5); for (const l of [env.sun, env.sunCascades]) if (l) { l.color.setRGB(S.keyC.x / m, S.keyC.y / m, S.keyC.z / m); l.intensity = m; }
     if (env.sunCascades) { env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); env.sunCascades.shadow.radius = S.soft; }
@@ -291,7 +296,7 @@ export async function loadWorld(ctx, env, o) {
   function grade() {
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
     if (Math.abs(ctx.env.hour - capHour) > 0.6) wantCap = true;
-    if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = true; // every frame: a shadow that lags the bike by one frame flashes on and off
+    parked?.update(ctx.camera); if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = true; // every frame: a shadow that lags the bike by one frame flashes on and off
       if (sunNow.dot(S.key) < 0.9995) sunNow.copy(S.key); else sunNow.lerp(S.key, 1 - Math.exp(-dT * 1.6)).normalize(); env.sunCascades.position.copy(sunNow); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
     ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
