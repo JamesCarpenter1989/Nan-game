@@ -28,7 +28,7 @@ function streetLight(s) {
       radiance = radiance * mix(0.35, 1.0, k) + vAmbL * 0.12; if (!(radiance.r + radiance.g + radiance.b < 1e4)) radiance = vec3(0.0); }`);
 }
 export function skinMaterial(tex, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.925, 0.825), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.9074, 0.7748), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);
   m.onBeforeCompile = (s) => {
     s.uniforms.uAmb = AMB_SKIN; let f = s.fragmentShader;
     // a closing lid unfolds clean skin instead of the stretched crease: the only morphs on skin are the blinks
