@@ -15,7 +15,7 @@ export const OUTFITS = [
 ].map(([id, name]) => ({ id, name }));
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const BASE = new URL('../../assets/rider2/', import.meta.url).href;
-const VER = '?v=20261226d'; // change with every new head, hair or outfit
+const VER = '?v=20261226g'; // change with every new head, hair or outfit
 const TYPES = { u16: Uint16Array, u8: Uint8Array, i8: Int8Array, i16: Int16Array };
 
 export function createRider(ctx, opt = {}) {

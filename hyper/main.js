@@ -104,7 +104,7 @@ let camHeading = bike.state.heading;
 
 // ---------- wardrobe / viewer mode ----------
 let mode = Q.get('view') === 'rider' ? 'viewer' : TITLE ? 'home' : 'ride', back = 'ride', glide = 0, wardH = null;
-const orb = { yaw: 0.5, pitch: 0.12, dist: 2.6 };
+const orb = { yaw: 0.5, pitch: 0.12, dist: 5.6 };
 const outfitsEl = $('outfits');
 const READY = ['denim', 'doubledenim', 'sage']; // outfits rebuilt so far for the realistic rider
 for (const o of rider.outfits) {
@@ -127,14 +127,14 @@ function setMode(m) {
     const s = bike.state, ox = -Math.cos(s.heading) * 1.1, oz = Math.sin(s.heading) * 1.1;
     standSpot.set(s.x + ox, ctx.heightAt(s.x + ox, s.z + oz), s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
-    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 2.9; if (soundOn) bike.sound?.stand?.();
+    orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 5.6; if (soundOn) bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
     if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour, true); }
     if (m === 'ride' && from === 'home') { glide = 1; camPos.set(...SPOT.eye); camHeading = bike.state.heading; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch (e) { /* fine */ } }
     if (m === 'ride' && from !== 'home') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
-  if (m === 'viewer') { camera.fov = 58; camera.updateProjectionMatrix(); }
+  if (m === 'viewer') { camera.fov = 32; /* a portrait lens: a wide one up close swells the nose */ camera.updateProjectionMatrix(); }
   if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); // full detail only where you can see it
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
@@ -144,7 +144,7 @@ let drag = null;
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
 addEventListener('pointermove', (e) => { if (drag) { orb.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; orb.pitch = Math.max(-0.35, Math.min(0.8, drag.pitch + (e.clientY - drag.y) * 0.005)); } });
 addEventListener('pointerup', () => { drag = null; });
-canvas.addEventListener('wheel', (e) => { if (mode === 'viewer') orb.dist = Math.max(0.7, Math.min(6, orb.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
+canvas.addEventListener('wheel', (e) => { if (mode === 'viewer') orb.dist = Math.max(1.35, Math.min(9, orb.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
 setMode(mode);
 
 // ---------- loop ----------
@@ -182,7 +182,7 @@ function frame() {
     camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
   } else {
-    const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 1.4 ? 1.62 : 0.86));
+    const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 2.8 ? 1.62 : 0.86));
     camera.position.set(tgt.x + Math.sin(orb.yaw) * orb.dist * Math.cos(orb.pitch), tgt.y + Math.sin(orb.pitch) * orb.dist, tgt.z + Math.cos(orb.yaw) * orb.dist * Math.cos(orb.pitch));
     camera.lookAt(tgt);
   }
