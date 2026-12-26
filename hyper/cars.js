@@ -1,4 +1,4 @@
-// Parked cars. Four real models (Mint, CC0), each loaded once and drawn wherever it is parked. The colour map holds everything but the paint; the second map says
+// Parked cars. Four real models (Mint, CC0), each loaded once and drawn wherever it is parked. The colour map holds everything but the paint, already weighted (add paint x tint); the second map says
 // where the paint is (red), how rough (green) and how metallic (blue), so every car can have its own colour. Light comes from the street's baked probes.
 import * as THREE from 'three';
 import { MeshoptSimplifier as Z } from '../vendor/addons/libs/meshopt_simplifier.module.js';
@@ -21,7 +21,7 @@ export async function createCars(base, { probeAt, renderer }) {
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = VS(s.vertexShader);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint, uAmb[6]; uniform float uDirt; varying vec2 vAo; varying vec3 vCP, vCN; float cPaint, cDirt;\n' + NOISE)
         .replace('#include <map_fragment>', /* glsl */`{ vec3 t = texture2D(map, vMapUv).rgb; cPaint = texture2D(roughnessMap, vMapUv).r; float up = max(vCN.y, 0.0), n = cnoise(vCP * 2.1) * 0.6 + cnoise(vCP * 9.0) * 0.4;
-          diffuseColor.rgb = t * mix(vec3(1.0), uTint, cPaint); cDirt = clamp((1.0 - smoothstep(0.12, 0.48, vCP.y + (n - 0.5) * 0.25)) * 0.50 * (0.5 + n) + up * up * 0.045 * n, 0.0, 0.6) * uDirt; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.19, 0.165), cDirt); }`)
+          diffuseColor.rgb = t + uTint * 0.9 * cPaint; cDirt = clamp((1.0 - smoothstep(0.12, 0.48, vCP.y + (n - 0.5) * 0.25)) * 0.50 * (0.5 + n) + up * up * 0.045 * n, 0.0, 0.6) * uDirt; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.19, 0.165), cDirt); }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + cDirt * 0.5, 0.04, 1.0);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - cDirt;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat = cPaint * (1.0 - cDirt * 0.9);')
         .replace('#include <lights_fragment_maps>', /* glsl */`#include <lights_fragment_maps>
