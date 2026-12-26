@@ -15,6 +15,7 @@ export const OUTFITS = [
 ].map(([id, name]) => ({ id, name }));
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const BASE = new URL('../../assets/rider2/', import.meta.url).href;
+const VER = '?v=20261226b'; // change with every new head, hair or outfit
 const TYPES = { u16: Uint16Array, u8: Uint8Array, i8: Int8Array, i16: Int16Array };
 
 export function createRider(ctx, opt = {}) {
@@ -28,11 +29,14 @@ export function createRider(ctx, opt = {}) {
   /* ---------- loading ---------- */
   let ktx = null; const tl = new THREE.TextureLoader(), texC = {};
   const tex = (name, srgb, rep) => texC[name] ||= (async () => {
-    let t; if (dev) { t = await tl.loadAsync(base + name + (/_a$/.test(name) ? '.png' : '.jpg')); t.flipY = false; } else { ktx ||= new KTX2Loader().setTranscoderPath(new URL('../../vendor/addons/libs/basis/', import.meta.url).href).detectSupport(ctx.renderer); t = await ktx.loadAsync(base + name + '.ktx2'); }
+    let t; if (dev) { t = await tl.loadAsync(base + name + (/_a$/.test(name) ? '.png' : '.jpg')); t.flipY = false; } else { ktx ||= new KTX2Loader().setTranscoderPath(new URL('../../vendor/addons/libs/basis/', import.meta.url).href).detectSupport(ctx.renderer); t = await ktx.loadAsync(base + name + '.ktx2' + VER); }
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; t.needsUpdate = true; return t;
   })();
   async function pack(name) {
-    const [J, buf] = await Promise.all([fetch(base + name + '.json').then((r) => { if (!r.ok) throw new Error('rider2: ' + name + ' ' + r.status); return r.json(); }), fetch(base + name + '.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+    // the two files belong together: after an update a phone can still hold one old half, so check they match and fetch both afresh if not
+    const get = (o) => Promise.all([fetch(base + name + '.json' + VER, o).then((r) => { if (!r.ok) throw new Error('rider2: ' + name + ' ' + r.status); return r.json(); }), fetch(base + name + '.bin' + VER, o).then((r) => { if (!r.ok) throw new Error('rider2: ' + name + ' ' + r.status); return r.arrayBuffer(); }), MeshoptDecoder.ready]);
+    const whole = ([j, b]) => j.meshes.reduce((n, m) => Math.max(n, m.idx[0] + m.idx[1], ...Object.values(m.attrs).map((x) => x[0] + x[1])), 0) === b.byteLength;
+    let got = await get(); if (!dev && !whole(got)) got = await get({ cache: 'reload' }); const [J, buf] = got;
     const B = new Uint8Array(buf), out = {};
     for (const e of J.meshes) {
       const g = new THREE.BufferGeometry(), n = e.n2, mp = [], mn = [], names = [];
@@ -71,7 +75,7 @@ export function createRider(ctx, opt = {}) {
   const eyes = [], mats = {};
   const headLocal = (mesh) => { mesh.position.copy(P.rest[P.ix.head]).negate(); head.add(mesh); return mesh; };
   async function buildBody() {
-    const [rig, H, fc, fn, fo, ir, sc] = await Promise.all([fetch(base + 'rig.json').then((r) => r.json()), pack('head'), tex('face_c', true), tex('face_n'), tex('face_o'), tex('iris', true), tex('sclera', true)]);
+    const [rig, H, fc, fn, fo, ir, sc] = await Promise.all([fetch(base + 'rig.json' + VER).then((r) => r.json()), pack('head'), tex('face_c', true), tex('face_n'), tex('face_o'), tex('iris', true), tex('sclera', true)]);
     buildSkeleton(rig); mats.skin = skinMaterial({ c: fc, n: fn, o: fo });
     add(H.skin, mats.skin); const mo = add(H.mouth, plainMaterial({ color: 0x43201c, roughness: 0.6, side: THREE.DoubleSide })); mo.castShadow = false;
     const em = eyeMaterial(ir, sc); for (const k of ['eyeL', 'eyeR']) { const m = new THREE.Mesh(H[k], em); m.position.set(...rig[k]).sub(P.rest[P.ix.head]); m.receiveShadow = true; head.add(m); eyes.push(m); }
