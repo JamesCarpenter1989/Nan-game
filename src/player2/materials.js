@@ -59,11 +59,11 @@ export function eyeMaterial(iris, sclera) {
     s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 ao; varying vec3 vE, vEV; varying float vAo;'), '#include <project_vertex>', '#include <project_vertex>\n vE = position; vEV = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vAo = ao.x;');
     let f = sub(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D tIris, tScl; uniform vec3 uAmb; varying vec3 vE, vEV; varying float vAo; float gAo;');
     f = sub(f, '#include <map_fragment>', `
-      vec3 en = normalize(vE), ev = normalize(vEV - vE); float R = 0.0121, ri = 0.00585; float ang = length(en.xy); vec2 ip;
+      vec3 en = normalize(vE), ev = normalize(vEV - vE); float R = 0.0121, ri = 0.0055; float ang = length(en.xy); vec2 ip;
       { vec3 rd = refract(-ev, normalize(en + vec3(en.xy * 0.45, 0.0)), 1.0 / 1.336); float zp = -0.01035; float t = (zp - vE.z) / min(rd.z, 1e5); t = rd.z > 0.05 ? t : 0.0; ip = (vE + rd * max(t, 0.0)).xy / ri; }
       float rr = length(ip); vec3 irisC = texture2D(tIris, clamp(ip * vec2(0.5, -0.5) + 0.5, 0.004, 0.996)).rgb; irisC *= 1.0 - 0.45 * smoothstep(0.25, 1.0, ip.y * 0.6 + 0.35) ; 
-      vec3 scl = texture2D(tScl, vE.xy / R * 0.46 + 0.5).rgb; float edge = smoothstep(0.445, 0.505, ang); if (vE.z > 0.0) edge = 1.0;
-      diffuseColor.rgb = mix(irisC, scl, edge); gAo = mix(0.10, 1.0, vAo); diffuseColor.rgb *= mix(vec3(0.42, 0.24, 0.20), vec3(1.0), vAo) * mix(0.55, 1.0, vAo);`);
+      vec3 scl = texture2D(tScl, vE.xy / R * 0.46 + 0.5).rgb; float edge = smoothstep(0.420, 0.475, ang); if (vE.z > 0.0) edge = 1.0;
+      diffuseColor.rgb = mix(irisC, scl, edge); gAo = mix(0.26, 1.0, vAo); diffuseColor.rgb *= mix(vec3(0.62, 0.38, 0.33), vec3(1.0), vAo) * mix(0.75, 1.0, vAo);`);
     f = sub(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(0.045, 0.16, edge);');
     f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gAo; reflectedLight.indirectDiffuse *= gAo * uAmb; reflectedLight.directSpecular *= smoothstep(0.15, 0.7, vAo); reflectedLight.indirectSpecular *= gAo * gAo * 0.7;');
     s.fragmentShader = f; streetLight(s);
@@ -74,14 +74,14 @@ export function eyeMaterial(iris, sclera) {
 // Strand cards: two shifted highlights along the hair (Kajiya-Kay with a coloured second lobe), soft alpha edges, wind.
 // attributes: tang (strand direction), hv (x root..tip, y random, z depth in the hair 0 = scalp, w = strand colour: grey amount)
 export function hairMaterial(atlas, U, o = {}) {
-  const m = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.55, metalness: 0, side: THREE.DoubleSide, alphaTest: o.alphaTest ?? 0.32, alphaToCoverage: true, envMapIntensity: 0.5 });
+  const m = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.55, metalness: 0, side: THREE.DoubleSide, alphaTest: o.solid ? 0 : o.alphaTest ?? 0.32, alphaToCoverage: !o.solid, envMapIntensity: 0.5 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uAmb: AMB, uT: U.t, uWind: U.hair, uCol: { value: new THREE.Color(...(o.color || [0.032, 0.0195, 0.0125])) }, uTip: { value: new THREE.Color(...(o.tip || [0.062, 0.037, 0.022])) }, uGrey: { value: new THREE.Color(...(o.grey || [0.36, 0.34, 0.32])) } });
     s.vertexShader = sub(sub(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 tang, hv; varying vec3 vTg; varying vec4 vH; uniform float uT, uWind;'), '#include <begin_vertex>', `#include <begin_vertex>
       vH = hv; vTg = normalMatrix * tang.xyz;
       { float k = hv.x * hv.x * hv.z * uWind; float ph = hv.y * 40.0 + position.x * 50.0; transformed += (normal * (0.6 + 0.6 * sin(uT * 19.0 + ph)) + tang.xyz * 0.15 + vec3(sin(uT * 13.0 + ph * 0.7), 0.0, 0.0) * 0.5) * k; }`);
     let f = sub(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTg; varying vec4 vH; uniform vec3 uCol, uTip, uGrey, uAmb; float gRnd; vec3 gHair;');
-    f = sub(f, '#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); gRnd = tx.r; // r: strand shade, g: depth, a: coverage
+    f = sub(f, '#include <map_fragment>', `vec4 tx = ${o.solid ? 'vec4(0.35 + 0.5 * vMapUv.x, 0.9, 0.0, 1.0)' : 'texture2D(map, vMapUv)'}; gRnd = tx.r; // r: strand shade, g: depth, a: coverage
       vec3 hc = mix(uCol, uTip, smoothstep(0.25, 1.0, vH.x) * 0.55 + (vH.y - 0.5) * 0.35); hc = mix(hc, uGrey, vH.w * smoothstep(0.35, 0.7, tx.g)); hc *= 0.55 + 0.9 * tx.r; gHair = hc;
       diffuseColor.rgb = hc * mix(${(o.inner ?? 0.35).toFixed(2)}, 1.0, vH.z); { vec2 dq = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(textureSize(map, 0)); diffuseColor.a = tx.a * (1.0 + ${(o.mip ?? 0.07).toFixed(2)} * clamp(log2(max(dq.x, dq.y)), 0.0, 5.0)); } // thin strands keep their weight when small on screen`);
     f = sub(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal = normalize(vNormal);\n#endif');
@@ -95,7 +95,7 @@ export function hairMaterial(atlas, U, o = {}) {
     f = sub(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= gHair * 3.2 * vH.z * vH.z; reflectedLight.indirectDiffuse *= mix(0.4, 1.0, vH.z) * uAmb;');
     s.fragmentShader = f; streetLight(s);
   };
-  m.customProgramCacheKey = () => 'r2-hair' + (o.inner ?? '') + (o.spec ?? '') + (o.mip ?? '') + STREET.on; return m;
+  m.customProgramCacheKey = () => 'r2-hair' + (o.inner ?? '') + (o.spec ?? '') + (o.mip ?? '') + (o.solid ?? '') + STREET.on; return m;
 }
 
 // Cloth: baked colour/normal/roughness with a tiling weave on top; fibres catch light at the edge of the form.

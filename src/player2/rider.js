@@ -73,14 +73,14 @@ export function createRider(ctx, opt = {}) {
   async function buildBody() {
     const [rig, H, fc, fn, fo, ir, sc] = await Promise.all([fetch(base + 'rig.json').then((r) => r.json()), pack('head'), tex('face_c', true), tex('face_n'), tex('face_o'), tex('iris', true), tex('sclera', true)]);
     buildSkeleton(rig); mats.skin = skinMaterial({ c: fc, n: fn, o: fo });
-    add(H.skin, mats.skin); const mo = add(H.mouth, plainMaterial({ color: 0x1c0806, roughness: 0.6, side: THREE.DoubleSide })); mo.castShadow = false;
+    add(H.skin, mats.skin); const mo = add(H.mouth, plainMaterial({ color: 0x43201c, roughness: 0.6, side: THREE.DoubleSide })); mo.castShadow = false;
     const em = eyeMaterial(ir, sc); for (const k of ['eyeL', 'eyeR']) { const m = new THREE.Mesh(H[k], em); m.position.set(...rig[k]).sub(P.rest[P.ix.head]); m.receiveShadow = true; head.add(m); eyes.push(m); }
     const la = add(H.lashes, plainMaterial({ color: 0x080504, roughness: 1, envMapIntensity: 0.12, side: THREE.DoubleSide })); la.castShadow = false;
     const te = add(H.tear, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false })); te.castShadow = false; te.renderOrder = 3;
-    add(H.hoop, plainMaterial({ color: 0xd9d9dc, metalness: 1, roughness: 0.2 }));
+    add(H.hoop, plainMaterial({ color: 0xd9d9dc, metalness: 1, roughness: 0.2 })).castShadow = false;
     const extra = await Promise.all([pack('hair').catch(() => null), tex('hair_a').catch(() => null), tex('beard_a').catch(() => null), pack('hands').catch(() => null), tex('hand_c', true).catch(() => null), tex('hand_n').catch(() => null), tex('hand_o').catch(() => null)]);
     const [HR, ha, ba, HD, hc, hn, ho] = extra;
-    if (HR) for (const k in HR) { if (k === 'brows') continue; const e = HR[k].userData.e, m = headLocal(new THREE.Mesh(HR[k], hairMaterial(e.hair?.beard ? ba : ha, U, e.hair || {}))); m.castShadow = e.shadow !== false; m.receiveShadow = true; m.frustumCulled = false; m.name = k; if (e.order) m.renderOrder = e.order; }
+    if (HR) for (const k in HR) { const e = HR[k].userData.e, m = headLocal(new THREE.Mesh(HR[k], hairMaterial(e.hair?.beard ? ba : ha, U, e.hair || {}))); m.castShadow = e.shadow !== false; m.receiveShadow = true; m.frustumCulled = false; m.name = k; if (e.order) m.renderOrder = e.order; }
     if (HD) for (const k in HD) add(HD[k], mats.hand ||= skinMaterial({ c: hc, n: hn, o: ho }, { normal: 0.9 }));
   }
 
