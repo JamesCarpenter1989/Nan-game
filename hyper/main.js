@@ -30,7 +30,7 @@ ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it w
 // ---------- loading screen ----------
 let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.transform = `scaleX(${loadMax})`; if (what) $('what').textContent = what; }
 // the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
-const TITLE = !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
+const HOUSE = Q.get('at') === 'house', TITLE = !HOUSE && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
 if (TITLE) document.body.classList.add('home');
 
 // ---------- modules ----------
@@ -40,7 +40,7 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 ]);
 const env = createEnvironment(ctx);
 env.setHour(9);
-const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', base2: Q.get('base2') || undefined, dev: Q.has('dev'), low: LOW, progress: (t) => load(t * 0.86) });
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
 const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
@@ -62,7 +62,7 @@ function setHour(h, fromSlider) {
     if (!fromSlider || Math.abs(prev - h) > 0.5) toast('นอนกลางวัน · zzz', 'Nap time — you sleep through the midday sun');
   }
   if (h >= 24) { h = 5.6; toast('หลับฝันดี', 'You sleep until a misty dawn'); }
-  hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); $('tod').value = h;
+  hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); ctx.lit = h > 17.4 || h < 6.6; $('tod').value = h;
 }
 setHour(hour);
 const SHEETS = ['timeSheet', 'setSheet']; function sheet(id) { menu(false); for (const k of SHEETS) $(k).classList.toggle('on', k === id); document.body.classList.toggle('sheeted', !!id); }
@@ -117,8 +117,9 @@ let curOutfit = Q.get('outfit') || rider.outfit || rider.outfits[0]?.id;
 function markOutfit(id) { curOutfit = id; for (const b of outfitsEl.children) b.classList.toggle('sel', b.dataset.id === id); }
 markOutfit(curOutfit);
 const standSpot = new THREE.Vector3();
+const walk = (await import('./walk.js')).createWalk({ ctx, street, keys }); walk.onBike(() => setMode('ride'));
 function setMode(m) {
-  if (m === 'viewer' && mode !== 'viewer') back = mode; const from = mode; mode = m; if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
+  if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
   if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
   if (m === 'viewer') {
     rider.setPose('stand');
@@ -128,6 +129,8 @@ function setMode(m) {
     standSpot.set(s.x + ox, ctx.heightAt(s.x + ox, s.z + oz), s.z + oz);
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
     orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 5.6; if (soundOn) bike.sound?.stand?.();
+  } else if (m === 'walk') { // on foot, through his own eyes; the bike waits on its stand
+    const s = bike.state, a = s.heading + Math.PI / 2; walk.start(s.x + Math.sin(a) * -0.95, s.z + Math.cos(a) * -0.95, s.heading); rider.group.visible = false; camera.fov = innerWidth > innerHeight ? 58 : 70; camera.near = 0.05; camera.updateProjectionMatrix(); if (soundOn) bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
     if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour, true); }
@@ -139,7 +142,8 @@ function setMode(m) {
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
-$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => setMode('home');
+$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE) location.href = location.pathname; else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town';
+$('footBtn').onclick = () => { menu(false); if (mode === 'walk') setMode('ride'); else if (Math.abs(bike.state.speed) < 0.6) setMode('walk'); else toast('', 'Stop the bike first'); };
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
 addEventListener('pointermove', (e) => { if (drag) { orb.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; orb.pitch = Math.max(-0.35, Math.min(0.8, drag.pitch + (e.clientY - drag.y) * 0.005)); } });
@@ -159,10 +163,10 @@ function loop(t) {
 function frame() {
   timer.update(); const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
   dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
-  if (!clockPaused && mode === 'ride') setHour(hour + dt * HOURS_PER_SEC);
+  if (!clockPaused && (mode === 'ride' || mode === 'walk')) setHour(hour + dt * HOURS_PER_SEC);
   readInput(dt);
   const s = bike.state;
-  if (mode === 'ride') bike.update(dt, input, street.bounds); else if (mode === 'home') bike.update(dt, { throttle: 0, brake: 1, steer: 0 }, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds);
+  if (mode === 'ride') bike.update(dt, input, street.bounds); else if (mode === 'home') bike.update(dt, { throttle: 0, brake: 1, steer: 0 }, street.bounds); else bike.update(dt, { throttle: 0, brake: 1, steer: 0, park: true }, street.bounds); if (mode === 'walk') walk.update(dt, bike); $('footBtn').textContent = mode === 'walk' ? 'Back on the bike' : 'Walk';
   rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0, walk: mode === 'ride' ? phys.walk : 0, walkPh: phys.walkPh });
   if (mode === 'ride') ctl.draw(dt, phys, s.speed, input);
   street.update?.(dt);
@@ -181,12 +185,13 @@ function frame() {
     camPos.lerp(tmp, camPos.lengthSq() ? 1 - Math.exp(-dt * (glide > 0 ? 2.2 : 6 + Math.abs(s.speed) * 0.35)) : 1);   // keeps up when you do
     camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
-  } else {
+  } else if (mode === 'walk') walk.view(camera);
+  else {
     const tgt = tmp.copy(standSpot).setY(standSpot.y + (orb.dist < 2.8 ? 1.62 : 0.86));
     camera.position.set(tgt.x + Math.sin(orb.yaw) * orb.dist * Math.cos(orb.pitch), tgt.y + Math.sin(orb.pitch) * orb.dist, tgt.z + Math.cos(orb.yaw) * orb.dist * Math.cos(orb.pitch));
     camera.lookAt(tgt);
   }
-  env.update(dt, tmp.set(s.x, bike.group.position.y, s.z));
+  env.update(dt, mode === 'walk' ? tmp.set(walk.p.x, walk.p.y, walk.p.z) : tmp.set(s.x, bike.group.position.y, s.z));
   street.grade(hour);
   if (window.nan?.cam) window.nan.cam(camera);
 
@@ -209,4 +214,4 @@ load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTim
   $('instBtn').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') row.hidden = true; ask = null; }; }
 
 // test hooks
-window.nan = { ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

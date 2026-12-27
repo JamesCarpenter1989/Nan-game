@@ -38,9 +38,15 @@ export async function loadWorld(ctx, env, o) {
   const { scene, renderer } = ctx, T0 = performance.now();
   const J = await (await fetch(o.base + 'scene.json')).json();
   // The street is baked in pieces. Piece 0 is the station corner; the next one carries Mahawong Road on to the west and replaces the plain stand-in houses that used to close it off.
-  const B2 = new URLSearchParams(location.search).get('piece') === '0' ? null : o.base2 || o.base + 'mw/', J2 = B2 ? await fetch(B2 + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+  const TB = o.texBase || o.base; // where the shared textures and vehicles live
+  const B2 = J.alone ? null : new URLSearchParams(location.search).get('piece') === '0' ? null : o.base2 || o.base + 'mw/', J2 = B2 ? await fetch(B2 + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+  // piece 3 goes past the junction and up Montien Road to Local Bean
+  const B3 = J2 && new URLSearchParams(location.search).get('piece') !== '1' ? o.base3 || o.base + 'm2/' : null, J3 = B3 ? await fetch(B3 + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+  if (J3) for (const e of J3.meshes) if (e.mat === 'signs2') e.mat = 'signs3'; // each stretch has its own printed signs
+  const more = [[J2, B2], [J3, B3]].filter((q) => q[0]);
   const along = (x, z) => -0.8862 * (x + 42.8) - 0.4633 * (z + 359.3), across = (x, z) => -0.4633 * (x + 42.8) + 0.8862 * (z + 359.3), drift = (q) => -1.3 + Math.max(0, q - 10) * 0.0148; // Mahawong Road: metres along it, metres across it, its true middle
-  const old = (x, z, w = 47) => J2 && along(x, z) > 19.6 && Math.abs(across(x, z)) < w, inG = (g, x, z) => x > g[0] && x < g[1] && z > g[2] && z < g[3];
+  const old = (x, z, w = 47) => J2 && along(x, z) > 19.6 && Math.abs(across(x, z)) < w, old2 = (x, z) => { if (!J3) return false; const q = along(x, z), v = across(x, z); return q > (v > 0 ? 207.5 : 217) && Math.abs(v) < 90; }, old3 = (x, z) => along(x, z) > 218.3 && across(x, z) < -8, inG = (g, x, z) => x > g[0] && x < g[1] && z > g[2] && z < g[3];
+  const cutBy = (a) => [0, 1].map((i) => (a[i] ? new THREE.Vector4(a[i].ground[0] + 0.05, a[i].ground[1] - 0.05, a[i].ground[2] + 0.05, a[i].ground[3] - 0.05) : new THREE.Vector4(1, 0, 1, 0))); // where the next pieces have their own ground
   const sky = await createSky(ctx, env, o.sky || './hyper/assets/', o.low), S = sky.S, probe = new Uint8Array(await (await fetch(o.base + 'probe.bin')).arrayBuffer());
   await MeshoptDecoder.ready;
   const aniso = Math.min(o.low ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
@@ -49,7 +55,7 @@ export async function loadWorld(ctx, env, o) {
   const U = {
     uSky: { value: new C3() }, uSun: { value: new C3() }, uSunW: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uSpec: { value: 1 }, uPxl: { value: 0.001 },
     uSkyZ: { value: S.lobZ }, uSkyW: { value: S.lobW }, uSkyE: { value: S.lobE }, uSW: { value: new THREE.Vector4() }, uSW5: { value: 0 }, uHole: { value: [0, 1].map((i) => new THREE.Vector4(...(J.holes?.[i] || [1, 0, 1, 0]))) }, uLa: { value: 0 }, uLb: { value: 0 }, uSign: { value: 0 }, uDamp: { value: 0 }, uGLD: { value: null }, uLP: { value: Array.from({ length: 10 }, () => new V3()) }, uLC: { value: Array.from({ length: 10 }, () => new V3()) },
-    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: J2 ? new THREE.Vector4(J2.ground[0] + 0.05, J2.ground[1] - 0.05, J2.ground[2] + 0.05, J2.ground[3] - 0.05) : new THREE.Vector4(1, 0, 1, 0) }, uTurn: { value: 0 },
+    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: cutBy([J2, J3]) }, uTurn: { value: 0 },
   };
 
   /* ---------- textures ---------- */
@@ -58,7 +64,7 @@ export async function loadWorld(ctx, env, o) {
   let done = 0, total = 1; const step = () => { done++; o.progress?.(Math.min(1, done / total)); };
   const tex = (name, srgb, clampUV) => texCache[name] ||= (async () => {
     total++;
-    const t = o.dev ? await tl.loadAsync(o.base + 'tex/' + name + (/^(signs2?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(o.base + 'tex/' + name + '.ktx2');
+    const t = o.dev ? await tl.loadAsync(TB + 'tex/' + name + (/^(signs[23]?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(TB + 'tex/' + name + '.ktx2');
     if (o.dev) t.flipY = false;
     t.wrapS = t.wrapT = clampUV ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; step(); return t;
   })();
@@ -135,12 +141,12 @@ export async function loadWorld(ctx, env, o) {
 
   /* ---------- ground: asphalt, concrete and soil (all three road tiles computed from scratch, matched to Mahawong Road and Phakong) blended by a painted mask, lit by its own light map ---------- */
   const GROUND_PARS = /* glsl */`
-    uniform sampler2D tMask, rC, rT, rW, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2], uCut; uniform float uDamp, uTurn; float gDamp;
+    uniform sampler2D tMask, rC, rT, rW, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2], uCut[2]; uniform float uDamp, uTurn; float gDamp;
     uniform vec3 mS; float gRough; vec3 gN; float gIn;
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     vec3 tileAt(sampler2D t, vec2 u, vec2 o) { return textureGrad(t, u + o, dFdx(u), dFdy(u)).rgb; }`;
   const GROUND_MAP = /* glsl */`
-    vec2 gp = vW.xz; if (gp.x > uCut.x && gp.x < uCut.y && gp.y > uCut.z && gp.y < uCut.w) discard; for (int i = 0; i < 2; i++) if (gp.x > uHole[i].x && gp.x < uHole[i].y && gp.y > uHole[i].z && gp.y < uHole[i].w) discard; vec2 guv = (gp - uGR.xz) / (uGR.yw - uGR.xz); gIn = step(0.0, guv.x) * step(guv.x, 1.0) * step(0.0, guv.y) * step(guv.y, 1.0);
+    vec2 gp = vW.xz; for (int i = 0; i < 2; i++) if (gp.x > uCut[i].x && gp.x < uCut[i].y && gp.y > uCut[i].z && gp.y < uCut[i].w) discard; for (int i = 0; i < 2; i++) if (gp.x > uHole[i].x && gp.x < uHole[i].y && gp.y > uHole[i].z && gp.y < uHole[i].w) discard; vec2 guv = (gp - uGR.xz) / (uGR.yw - uGR.xz); gIn = step(0.0, guv.x) * step(guv.x, 1.0) * step(0.0, guv.y) * step(guv.y, 1.0);
     vec4 mk = mix(vec4(0.0, 1.0, 0.0, 0.5), texture2D(tMask, clamp(guv, 0.0, 1.0)), gIn);
     vec3 s1 = texture2D(tS, gp / 2.1).rgb;
     // slabs: along Mahawong Road, or square to the forecourt
@@ -178,11 +184,11 @@ export async function loadWorld(ctx, env, o) {
   const emissive = { bulb: [0xffb060, 9, 0.25], lampw: [0xe8f0ff, 7, 0.25], paper: [0xffb040, 1.2, 0.02] };
   function material(name) {
     if (mats[name]) return mats[name];
-    const leaf = LEAF(name), d = J.mats[name] || J2?.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || J2?.tex[d.set] || {};
+    const leaf = LEAF(name), d = J.mats[name] || J2?.mats[name] || (name === 'signs3' && { ...J3.mats.signs2, set: 'signs3' }) || J3?.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || J2?.tex[d.set] || (d.set === 'signs3' && J3.tex.signs2) || J3?.tex[d.set] || {};
     const car = !o.low && (name === 'carpaint' || name === 'carglass'), m = new (car ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
     m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' }; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
     if (d.set) {
-      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'chain';
+      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'chain';
       if (!signs && !leaf) m.defines.MACRO = '';
       if (leaf) m.defines.LEAFY = '';
       loads.push(tex(d.set + '_c', true).then((x) => { m.map = x; m.needsUpdate = true; }));
@@ -202,23 +208,27 @@ export async function loadWorld(ctx, env, o) {
   }
 
   /* ---------- geometry ---------- */
-  const pieces = [[J, o.base], ...(J2 ? [[J2, B2]] : [])], getBufs = ([K, b0]) => Promise.all(K.files.map(async (f) => { total++; const b = new Uint8Array(await (await fetch(b0 + f)).arrayBuffer()); step(); return b; }));
+  const pieces = [[J, o.base], ...more];
   const root = new THREE.Group(); root.name = 'hyper'; scene.add(root);
   const SZ = { pos: [8, 4, Uint16Array, 0], nrm: [4, 4, Int8Array, 1], uv: [4, 2, Uint16Array, 0], tint: [4, 4, Uint8Array, 1], aux: [4, 4, Uint8Array, 1], b0: [4, 4, Uint8Array, 1], b1: [4, 4, Uint8Array, 1], b2: [4, 4, Uint8Array, 1], b3: [4, 4, Uint8Array, 1], b4: [4, 4, Uint8Array, 1] };
   const NAME = { pos: 'position', nrm: 'normal' };
-  const newCars = !o.low && new URLSearchParams(location.search).get('cars') !== '1'; let probeFn = null; const parked = newCars ? await createCars(o.base, { renderer, bikes: new URLSearchParams(location.search).get('bikes') !== '1', probeAt: (...a) => probeFn(...a), extra: J2?.cars || [], keep: J2 ? (x, z) => !old(x, z) : null }) : null;
+  const newCars = !o.low && new URLSearchParams(location.search).get('cars') !== '1'; let probeFn = null; const parked = newCars ? await createCars(TB, { renderer, bikes: new URLSearchParams(location.search).get('bikes') !== '1', probeAt: (...a) => probeFn(...a), extra: (J.alone ? J.cars || [] : []).concat(more.flatMap((q) => q[0].cars || [])), keep: J.alone ? () => false : J2 ? (x, z) => !old(x, z) : null }) : null;
   let tris = 0; const small = [], crowns = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
-  for (const pc of pieces) { const bufs = await getBufs(pc); for (const e of pc[0].meshes) {
-    if (o.low && ['leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'rope'].includes(e.mat) && e.zone !== 'street') continue;
-    const B = bufs[e.file], g = new THREE.BufferGeometry();
+  // a street is two loads: its bones (buildings, road, trees) and its small life (plants, cracks, bulbs), which only counts close by. They come and go as he rides, so the phone never holds the whole town
+  const isFine = (e) => (LEAF(e.mat) || ['crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) && e.mat !== 'rope' && e.zone !== 'far' && e.zone !== 'trees';
+  const standins = []; let part = null; // the simple houses that close the view until the next street is there
+  function addMesh(pc, e, B, bag) {
+    if (o.low && ['leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'rope'].includes(e.mat) && e.zone !== 'street') return;
+    const g = new THREE.BufferGeometry();
     for (const k in SZ) {
       const [st, it, A, norm] = SZ[k], out = new Uint8Array(e.n2 * st); MeshoptDecoder.decodeVertexBuffer(out, e.n2, st, B.subarray(e[k][0], e[k][0] + e[k][1]));
       const at = new THREE.BufferAttribute(new A(out.buffer), it, !!norm); if (k !== 'pos' && k !== 'uv') at.onUpload(free); g.setAttribute(NAME[k] || k, at);
     }
     const ix = new Uint8Array(e.i * 4); MeshoptDecoder.decodeIndexBuffer(ix, e.i, 4, B.subarray(e.idx[0], e.idx[0] + e.idx[1])); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix.buffer), 1));
     const stand = J2 && pc[0] === J && e.lo[0] < -58 && e.mat !== 'hill' && ['far', 'street', 'ground', 'cars', 'trees'].includes(e.zone);
-    const cull = stand || (parked && e.zone === 'cars') ? (a) => { const p = g.attributes.position.array, out = []; for (let i = 0; i < a.length; i += 3) { const v = [0, 1, 2].map((c) => e.lo[c] + (p[a[i] * 4 + c] + p[a[i + 1] * 4 + c] + p[a[i + 2] * 4 + c]) / 3 * e.sc); if (!(stand && old(v[0], v[2], e.zone === 'far' ? 72 : 47)) && !(parked && e.zone === 'cars' && parked.inside(...v))) out.push(a[i], a[i + 1], a[i + 2]); } return new Uint32Array(out); } : null; // the hand-made cars leave their place to the real ones
-    if (cull) { const k = cull(g.index.array); if (!k.length) { g.dispose(); continue; } g.setIndex(new THREE.BufferAttribute(k, 1)); }
+    const stand2 = J3 && pc[0] === J2 && e.lo[0] < -190 && (e.zone === 'far' ? old2 : e.zone === 'mwD' && old3);
+    const cull = stand || stand2 || (parked && e.zone === 'cars') ? (a) => { const p = g.attributes.position.array, out = [], rest = []; for (let i = 0; i < a.length; i += 3) { const v = [0, 1, 2].map((c) => e.lo[c] + (p[a[i] * 4 + c] + p[a[i + 1] * 4 + c] + p[a[i + 2] * 4 + c]) / 3 * e.sc); if (!(stand && old(v[0], v[2], e.zone === 'far' ? 72 : 47)) && !(stand2 && stand2(v[0], v[2])) && !(parked && e.zone === 'cars' && parked.inside(...v))) out.push(a[i], a[i + 1], a[i + 2]); else if (stand2) rest.push(a[i], a[i + 1], a[i + 2]); } part = rest; return new Uint32Array(out); } : null; // the hand-made cars leave their place to the real ones
+    let rest = null; if (cull) { const k = cull(g.index.array); if (stand2 && part.length) rest = new Uint32Array(part); if (!k.length && !rest) { g.dispose(); return; } g.setIndex(new THREE.BufferAttribute(k, 1)); }
     // positions / uvs are quantised: fold the scale into the mesh matrix and a texture transform
     const m = material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat), mesh = new THREE.Mesh(g, m); mesh.position.set(...e.lo); mesh.scale.setScalar(e.sc);
     if (J2 && e.mat === 'hill' && pc[0] === J) { mesh.scale.multiplyScalar(2.9); mesh.position.set(-28 + (e.lo[0] + 28) * 2.9, e.lo[1] * 2.9, -328 + (e.lo[2] + 328) * 2.9); } // the ring of hills stood where the street now runs: same look, further out
@@ -231,10 +241,25 @@ export async function loadWorld(ctx, env, o) {
     if (mesh.castShadow && !o.low && (e.sh || LEAF(e.mat))) { // the shadow map gets a far lighter shape on the same vertices
       const sg = new THREE.BufferGeometry(); for (const k in g.attributes) sg.setAttribute(k, g.attributes[k]); sg.boundingSphere = g.boundingSphere;
       if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(cull ? cull(new Uint32Array(sx.buffer)) : new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
-      const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); mesh.castShadow = false; mesh.userData.light = true; }
+      const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); bag.push(sm); mesh.castShadow = false; mesh.userData.light = true; }
     if (LEAF(e.mat)) crowns.push({ mesh, n: e.i, r: g.boundingSphere.radius * e.sc, c: g.boundingSphere.center.clone().multiplyScalar(e.sc).add(mesh.position) });
-    root.add(mesh); tris += e.i / 3;
-  } bufs.length = 0; }
+    if (rest) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(rest, 1)); h.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(h, m); q.position.copy(mesh.position); q.scale.copy(mesh.scale); q.updateMatrix(); q.matrixAutoUpdate = false; q.name = mesh.name + ':standin'; q.receiveShadow = true; q.visible = !LIVE[2]?.core; root.add(q); bag.push(q); standins.push(q); }
+    if (e.mat === 'hill') bag = []; // the hills are always there
+    root.add(mesh); bag.push(mesh); tris += e.i / 3;
+  }
+  const LIVE = pieces.map((pc) => ({ pc, core: null, fine: null })), at0 = o.at || [-46, -362]; let busy = false;
+  const span = (K, x, z) => { const g = K.ground; return Math.hypot(Math.max(g[0] - x, 0, x - g[1]), Math.max(g[2] - z, 0, z - g[3])); };
+  async function bring(L, tier, calm) { const bag = [], pc = L.pc, want = pc[0].meshes.filter((e) => isFine(e) === (tier === 'fine'));
+    for (let i = 0; i < pc[0].files.length; i++) { const list = want.filter((e) => e.file === i); if (!list.length) continue; const B = new Uint8Array(await (await fetch(pc[1] + pc[0].files[i])).arrayBuffer());
+      for (const e of list) { addMesh(pc, e, B, bag); if (calm) await new Promise((r) => requestAnimationFrame(r)); } if (!calm) step(); } L[tier] = bag; for (const q of standins) q.visible = !LIVE[2]?.core; }
+  function drop(L, tier) { const gone = new Set(L[tier]); for (const m of gone) { root.remove(m); m.geometry.dispose(); } for (let i = small.length; i--;) if (gone.has(small[i])) small.splice(i, 1); for (let i = crowns.length; i--;) if (gone.has(crowns[i].mesh)) crowns.splice(i, 1); L[tier] = null; for (const q of standins) q.visible = !LIVE[2]?.core; }
+  const REACH = { core: [80, 120], fine: [30, 45] };
+  async function follow(x, z, calm) { if (busy) return; busy = true; try {
+    for (const L of LIVE) for (const t of ['fine', 'core']) if (L[t] && span(L.pc[0], x, z) > REACH[t][1]) drop(L, t);
+    for (const t of ['core', 'fine']) for (const L of [...LIVE].sort((a, b) => span(a.pc[0], x, z) - span(b.pc[0], x, z))) if (!L[t] && span(L.pc[0], x, z) < REACH[t][0]) { await bring(L, t, calm); if (calm) return; } } finally { busy = false; } }
+  for (const [K] of pieces) for (const e of K.meshes) material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat); // every paint is ready before its street arrives
+  total += 6; await follow(at0[0], at0[1], false);
+  if (!o.low) setTimeout(async () => { for (const L of LIVE) if (!L.core) for (const f of L.pc[0].files) await fetch(L.pc[1] + f).then((r) => r.arrayBuffer()).catch(() => null); }, 15000); // fetch the next street quietly, so it is there when he gets to it
 
   // ground plane
   const gm = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm.name = 'ground'; gm.map = null;
@@ -247,32 +272,33 @@ export async function loadWorld(ctx, env, o) {
   const lampM = new THREE.ShaderMaterial({ uniforms: { a: { value: gLa }, b: { value: gLb }, k: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D a, b; uniform vec2 k; varying vec2 v; void main() { vec3 x = texture2D(a, v).rgb, y = texture2D(b, v).rgb; gl_FragColor = vec4(sqrt(clamp((x * x * k.x + y * y * k.y) * 2.0, 0.0, 1.0)), 1.0); }', depthTest: false, depthWrite: false, toneMapped: false });
   const lampS = new THREE.Scene(), lampQ = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lampM), lampC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); lampQ.frustumCulled = false; lampS.add(lampQ); let lampK = '';
   // the second piece has its own light maps; the hour drives both, and the rider reads whichever piece he is on
-  const UR = { ...U }; let P2 = null; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k] = { value: U[k].value };
-  if (J2) { const [mk2, ...g2] = await Promise.all([plain('mask.webp', B2), ...GLN.map((n) => plain('gl_' + n + '.png', B2))]); mk2.generateMipmaps = true; mk2.minFilter = THREE.LinearMipmapLinearFilter; mk2.anisotropy = aniso; mk2.needsUpdate = true;
-    const rt = lampRT.clone(); rt.setSize(g2[2].image.width, g2[2].image.height); P2 = { mask: mk2, sun: g2.slice(4), la: g2[2], lb: g2[3], rt, u: { uGL0: { value: g2[0] }, uGLD: { value: g2[1] }, uGL1: { value: g2[5] }, uGL2: { value: g2[7] }, uGL3: { value: rt.texture }, uGR: { value: new THREE.Vector4(...J2.ground) }, uCut: { value: new THREE.Vector4(1, 0, 1, 0) }, uTurn: { value: 1 } } }; }
-  const onP2 = (x, z) => !!P2 && inG(J2.ground, x, z); let urOn = null;
-  function rideMaps(x, z) { const on = onP2(x, z), g = on ? P2.u : U; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k].value = g[k].value; urOn = on; }
-  function mixLamps() { const n = U.uNight.value, x = U.uLa.value / n, y = U.uLb.value / n, k = x.toFixed(2) + y.toFixed(2); if (k === lampK) return; lampK = k; lampM.uniforms.k.value.set(x, y); const t = renderer.getRenderTarget(); for (const [A, B, R] of [[gLa, gLb, lampRT], ...(P2 ? [[P2.la, P2.lb, P2.rt]] : [])]) { lampM.uniforms.a.value = A; lampM.uniforms.b.value = B; renderer.setRenderTarget(R); renderer.render(lampS, lampC); } renderer.setRenderTarget(t); }
+  const UR = { ...U }, PX = []; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k] = { value: U[k].value };
+  for (const [K, b0] of more) { const [mk2, ...g2] = await Promise.all([plain('mask.webp', b0), ...GLN.map((n) => plain('gl_' + n + '.png', b0))]); mk2.generateMipmaps = true; mk2.minFilter = THREE.LinearMipmapLinearFilter; mk2.anisotropy = aniso; mk2.needsUpdate = true;
+    const rt = lampRT.clone(); rt.setSize(g2[2].image.width, g2[2].image.height); PX.push({ J: K, mask: mk2, sun: g2.slice(4), la: g2[2], lb: g2[3], rt, u: { uGL0: { value: g2[0] }, uGLD: { value: g2[1] }, uGL1: { value: g2[5] }, uGL2: { value: g2[7] }, uGL3: { value: rt.texture }, uGR: { value: new THREE.Vector4(...K.ground) }, uCut: { value: cutBy(K === J2 ? [J3] : []) }, uTurn: { value: 1 } } }); }
+  const pieceAt = (x, z) => { for (let i = PX.length - 1; i >= 0; i--) if (inG(PX[i].J.ground, x, z)) return i + 1; return 0; }; let urOn = null; // 0 = the station corner
+  function rideMaps(x, z) { const on = pieceAt(x, z), g = on ? PX[on - 1].u : U; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k].value = g[k].value; urOn = on; }
+  function mixLamps() { const n = U.uNight.value, x = U.uLa.value / n, y = U.uLb.value / n, k = x.toFixed(2) + y.toFixed(2); if (k === lampK) return; lampK = k; lampM.uniforms.k.value.set(x, y); const t = renderer.getRenderTarget(); for (const [A, B, R] of [[gLa, gLb, lampRT], ...PX.map((q) => [q.la, q.lb, q.rt])]) { lampM.uniforms.a.value = A; lampM.uniforms.b.value = B; renderer.setRenderTarget(R); renderer.render(lampS, lampC); } renderer.setRenderTarget(t); }
   const mean = (n) => ({ value: new V3(...J.tex[n].mean) });
   patch(gm, 'ground', {}); const obc = gm.onBeforeCompile;
   gm.onBeforeCompile = (s) => { obc(s); Object.assign(s.uniforms, { tMask: { value: mask }, rC: { value: rC }, rT: { value: rT }, rW: { value: rW }, tS: { value: S1 }, tSn: { value: Sn }, mS: mean('mud') }); };
-  let gm2 = null; if (P2) { gm2 = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm2.name = 'ground2'; patch(gm2, 'ground', {}); const ob2 = gm2.onBeforeCompile; gm2.onBeforeCompile = (s) => { ob2(s); Object.assign(s.uniforms, { tMask: { value: P2.mask }, rC: { value: rC }, rT: { value: rT }, rW: { value: rW }, tS: { value: S1 }, tSn: { value: Sn }, mS: mean('mud') }, P2.u); }; }
   const gg = new THREE.PlaneGeometry(1400, 1400, 60, 60); gg.rotateX(-Math.PI / 2); gg.translate(-30, 0, -330);
   { const n = gg.attributes.position.count, z = () => new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true); for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) gg.setAttribute(k, z()); }
-  const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'ground'; root.add(ground);
-  if (gm2) { const [a, b, c, d] = J2.ground, g2 = new THREE.PlaneGeometry(b - a, d - c, 18, 16); g2.rotateX(-Math.PI / 2); g2.translate((a + b) / 2, 0, (c + d) / 2); const n = g2.attributes.position.count; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) g2.setAttribute(k, new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true)); const q = new THREE.Mesh(g2, gm2); q.receiveShadow = true; q.name = 'ground2'; root.add(q); }
+  const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'ground'; if (!J.alone) root.add(ground); // the house stands on real, sloping ground of its own
+  const doors = (J.walk?.doors || []).map((d) => { const g = new THREE.Group(); g.position.set(d.h[0], 0, d.h[1]); root.add(g); for (const m of root.children.filter((c) => c.name.includes(':' + d.z))) { m.position.x -= d.h[0]; m.position.z -= d.h[1]; m.updateMatrix(); g.add(m); } return { g, d: d.d }; });
+  for (const P2 of PX) { const gm2 = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm2.name = 'ground2'; patch(gm2, 'ground', {}); const ob2 = gm2.onBeforeCompile; gm2.onBeforeCompile = (s) => { ob2(s); Object.assign(s.uniforms, { tMask: { value: P2.mask }, rC: { value: rC }, rT: { value: rT }, rW: { value: rW }, tS: { value: S1 }, tSn: { value: Sn }, mS: mean('mud') }, P2.u); };
+    const [a, b, c, d] = P2.J.ground, g2 = new THREE.PlaneGeometry(b - a, d - c, 18, 16); g2.rotateX(-Math.PI / 2); g2.translate((a + b) / 2, 0, (c + d) / 2); const n = g2.attributes.position.count; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) g2.setAttribute(k, new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true)); const q = new THREE.Mesh(g2, gm2); q.receiveShadow = true; q.name = 'ground2'; root.add(q); }
   await Promise.all(loads);
 
   /* ---------- bike collision + ride height ---------- */
-  const COLS = J.col.filter(([x, z]) => !old(x, z)).concat(J2?.col || []);
-  for (const [x, z, w, d, ry] of parked ? parked.solids(COLS) : COLS) ctx.colliders.push({ x, z, hw: w / 2, hd: d / 2, ry });
-  ctx.heightAt = (x, z) => { const K = J2 && inG(J2.ground, x, z) ? J2 : J, H = K.hg;
+  const COLS = J.col.filter(([x, z]) => !old(x, z)).concat(more.flatMap((q) => q[0].col || []));
+  for (const [x, z, w, d, ry] of parked ? parked.solids(COLS) : COLS) ctx.colliders.push({ x, z, hw: w / 2, hd: d / 2, ry, bikeOnly: !!J.alone });
+  ctx.heightAt = (x, z) => { const at = pieceAt(x, z), K = at ? PX[at - 1].J : J, H = K.hg;
     const fx = (x - K.ground[0]) / H.c - 0.5, fz = (z - K.ground[2]) / H.c - 0.5; if (!(fx >= 0 && fz >= 0 && fx < H.nx - 1 && fz < H.nz - 1)) return 0;
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * H.nx + i, D = H.d; return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - v) + (D[k + H.nx] * (1 - u) + D[k + H.nx + 1] * u) * v) / 100;
   };
   /* ---------- reflections of the street itself for car paint, glass and glazed tiles ---------- */
   const SHINY = ['carpaint', 'carglass', 'glass', 'chrome', 'tilew'].map((k) => mats[k]).filter(Boolean).concat(parked ? parked.mats : []);
-  let capP2 = false, cube = null, pm = null, capHour = -99, capFace = -1, capPreN = 1, capK = 0; const envRTs = [null, null];
+  let capP2 = 0, cube = null, pm = null, capHour = -99, capFace = -1, capPreN = 1, capK = 0; const envRTs = [null, null];
   const FAR_SKIP = small, hideForProbe = (v) => { for (const m of FAR_SKIP) m.visible = !v && !m.userData.off; };
   let capTick = 0, capStop = 0, lightProbe = false; const probeCam = (c) => { if (lightProbe) { c.layers.set(1); c.layers.enable(2); } return c; };
   function capture() {
@@ -281,18 +307,19 @@ export async function loadWorld(ctx, env, o) {
   function capStep() {
     if (o.low) return; cube ||= new THREE.CubeCamera(0.3, 700, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false })); pm ||= new THREE.PMREMGenerator(renderer);
     const vis = SHINY.map((m) => m.visible), au = renderer.shadowMap.autoUpdate; SHINY.forEach((m) => { m.visible = false; });
-    if (capFace === 0) capP2 = onP2(UR.x || 0, UR.z || 0); if (capP2) cube.position.set(-150, 1.7, -413); else cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, probeCam(cube.children[capFace])); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
+    if (capFace === 0) capP2 = pieceAt(UR.x || 0, UR.z || 0); if (capP2 === 2) cube.position.set(J3.cap[0], 1.7, J3.cap[1]); else if (capP2) cube.position.set(-150, 1.7, -413); else if (J.alone) cube.position.set(J.cap[0], 1.7, J.cap[1]); else cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, probeCam(cube.children[capFace])); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
     renderer.shadowMap.autoUpdate = au; SHINY.forEach((m, i) => { m.visible = vis[i]; }); if (capFace < 6 || capStop++ === 0) return; capStop = 0;
     capK ^= 1; const rt = envRTs[capK] = pm.fromCubemap(cube.renderTarget.texture, envRTs[capK]); capFace = -1; capPre = capPreN; for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = rt.texture; }
   }
+  let tFollow = 0;
   /* ---------- light + look for the hour ---------- */
   renderer.toneMapping = THREE.AgXToneMapping;
   if (env.sunCascades && !o.low) { const s = env.sunCascades.shadow; s.mapSize.set(3072, 3072); s.camera.layers.enable(1); s.splitDistance = 16; s.normalBias = 0.045; if (s.map) { s.map.dispose(); s.map = null; } }
-  const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, PR = [[J.probe, probe], ...(J2 ? [[J2.probe, new Uint8Array(await (await fetch(B2 + 'probe.bin')).arrayBuffer())]] : [])], lamps = (J.lamps || []).filter((l) => !old(l[0], l[2])).concat(J2?.lamps || []).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
+  const pipe = o.low ? null : createPipeline(renderer, sky.noise), envRender = env.render, PR = [[J.probe, probe], ...await Promise.all(more.map(async ([K, b0]) => [K.probe, new Uint8Array(await (await fetch(b0 + 'probe.bin')).arrayBuffer())]))], lamps = (J.lamps || []).filter((l) => !old(l[0], l[2])).concat(more.flatMap((q) => q[0].lamps || [])).map((l) => ({ p: new V3(l[0], l[1], l[2]), c: new V3(l[3], l[4], l[5]), g: l[6], cone: l[7] }));
   const L = { main: (on) => { scene.fog.near = on ? 9e4 : 8e4; sky.dome.uniforms.uMain.value = on ? 1 : 0; }, key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
   const F6 = Array.from({ length: 6 }, () => new V3()), sq = (v, k) => (v / 255) ** 2 * k;
-  function probeAt(x, z, out) { const [P, probe] = PR[J2 && inG(J2.ground, x, z) ? 1 : 0];
+  function probeAt(x, z, out) { const [P, probe] = PR[pieceAt(x, z)];
     const fx = clamp((x - P.x0) / P.c - 0.5, 0, P.nx - 1.001), fz = clamp((z - P.z0) / P.c - 0.5, 0, P.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, W = U.uSW.value, w = [W.x, W.y, W.z, W.w, U.uSW5.value]; for (const q of out) q.set(0, 0, 0); let vis = 0;
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const k = (b ? v : 1 - v) * (a ? u : 1 - u), n = ((j + b) * P.nx + i + a) * 6; if (k < 1e-4) continue;
       for (let f = 0; f < 6; f++) { const o = (n + f) * 20, z_ = sq(probe[o + 4], 1), w_ = sq(probe[o + 5], 1), e_ = Math.max(0, 1 - z_ - w_), t = out[f]; if (f === 2) vis += k * sq(probe[o + 3], 1); let b_ = 0; for (let m = 0; m < 5; m++) b_ += sq(probe[o + 6 + m], 1) * w[m];
@@ -304,7 +331,7 @@ export async function loadWorld(ctx, env, o) {
   function solveHour() { // everything that only changes with the clock
     ver = S.version; const h = ctx.env.hour, el = S.sunEl; let i = 0; while (i < 3 && h > SH[i + 1]) i++; const f = clamp((h - SH[i]) / (SH[i + 1] - SH[i]), 0, 1), sunUp = clamp((el + 1.5) / 3, 0, 1), w = [0, 0, 0, 0, 0]; w[i] = 1 - f; w[i + 1] += f;
     if (el > -2.5) U.uSun.value.setRGB(S.sunE.x, S.sunE.y, S.sunE.z); else U.uSun.value.setRGB(S.keyC.x, S.keyC.y, S.keyC.z); const kk = el > -2.5 ? sunUp : 0.35; // moon: borrow a little generic bounce
-    U.uSW.value.set(w[0] * kk, w[1] * kk, w[2] * kk, w[3] * kk); U.uSW5.value = w[4] * kk; U.uGL1.value = gSun[i]; U.uGL2.value = gSun[i + 1]; if (P2) { P2.u.uGL1.value = P2.sun[i]; P2.u.uGL2.value = P2.sun[i + 1]; } U.uSunW.value = f;
+    U.uSW.value.set(w[0] * kk, w[1] * kk, w[2] * kk, w[3] * kk); U.uSW5.value = w[4] * kk; U.uGL1.value = gSun[i]; U.uGL2.value = gSun[i + 1]; for (const q of PX) { q.u.uGL1.value = q.sun[i]; q.u.uGL2.value = q.sun[i + 1]; } U.uSunW.value = f;
     U.uSky.value.setRGB(S.sky.x, S.sky.y, S.sky.z); U.uLa.value = S.lampA; U.uLb.value = S.lampB; U.uNight.value = Math.max(0.12 + 0.88 * S.night, 0.001); U.uSign.value = 0.62 * S.on * (0.5 + 0.5 * S.night); U.uSpec.value = 1; mixLamps(); rideMaps(UR.x || 0, UR.z || 0); parked?.light();
     U.uDamp.value = clamp(0.30 * S.night + 0.75 * S.mist + 0.55 * (ctx.env.weather?.rain || 0), 0, 1);
     const m = Math.max(S.keyC.x, S.keyC.y, S.keyC.z, 1e-5); for (const l of [env.sun, env.sunCascades]) if (l) { l.color.setRGB(S.keyC.x / m, S.keyC.y / m, S.keyC.z / m); l.intensity = m; }
@@ -318,11 +345,12 @@ export async function loadWorld(ctx, env, o) {
   }
   function grade() {
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
-    if (Math.abs(ctx.env.hour - capHour) > 0.6 || (capFace < 0 && capHour > 0 && onP2(UR.x, UR.z) !== capP2)) wantCap = true;
+    if (Math.abs(ctx.env.hour - capHour) > 0.6 || (capFace < 0 && capHour > 0 && pieceAt(UR.x, UR.z) !== capP2)) wantCap = true;
     parked?.update(ctx.camera); if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = true; // every frame: a shadow that lags the bike by one frame flashes on and off
       if (sunNow.dot(S.key) < 0.9995) sunNow.copy(S.key); else sunNow.lerp(S.key, 1 - Math.exp(-dT * 1.6)).normalize(); env.sunCascades.position.copy(sunNow); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
-    ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); UR.x = foc.x; UR.z = foc.z; if (P2 && onP2(foc.x, foc.z) !== urOn) rideMaps(foc.x, foc.z); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
+    if (performance.now() - tFollow > 700) { tFollow = performance.now(); follow(o.who ? o.who().x : UR.x || at0[0], o.who ? o.who().z : UR.z || at0[1], true); }
+    ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); UR.x = foc.x; UR.z = foc.z; if (PX.length && pieceAt(foc.x, foc.z) !== urOn) rideMaps(foc.x, foc.z); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
     // eyes open up in the shade and close down in the glare, slowly and only part of the way
     const want = clamp(Math.pow(Math.max(here, 1e-4) / Math.max(open, 1e-4), -0.22), 0.86, 1.42); adapt += (want - adapt) * Math.min(1, dT * 1.6 + (fr < 4 ? 1 : 0)); renderer.toneMappingExposure = (1.12 - 0.07 * S.clear) * adapt;
@@ -352,8 +380,11 @@ export async function loadWorld(ctx, env, o) {
   }
   sky.update(0.016); solveHour();
   console.info('hyper: ' + Math.round(tris / 1000) + 'k triangles, ' + J.meshes.length + ' meshes, ' + Math.round(performance.now() - T0) + ' ms');
-  const R0 = J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, sEnd = J2 ? along(...J2.end) : 0, bounds = !J2 ? R0 : { ...R0, solve(s, m) { // the ride area: the old square, and a strip along Mahawong Road
+  const R0 = J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, sEnd3 = J3 ? along(...J3.end) : 0, sEnd2 = J2 ? along(...J2.end) : 0, bounds = !J2 ? R0 : { ...R0, solve(s, m) { const sEnd = J3 && LIVE[2].core ? sEnd3 : sEnd2; // the ride area: the old square, and a strip along Mahawong Road
+    const SD = J3?.side; if (SD && across(s.x, s.z) - drift(along(s.x, s.z)) > 9 && s.x < -245) { // up Montien Road: a strip that follows its bends
+      let b = 1e9, c = null; for (const p of SD.line) { const e = Math.hypot(p[0] - s.x, p[1] - s.z); if (e < b) { b = e; c = p; } }
+      if (b < SD.w + 6) { let n = null; if (s.z > SD.end - m) { s.z = SD.end - m; n = { x: 0, z: -1 }; } if (b > SD.w - m && s.z < c[1] + 6) { const k = (SD.w - m) / b, nx = (c[0] - s.x) / b, nz = (c[1] - s.z) / b; s.x = c[0] - nx * b * k; s.z = c[1] - nz * b * k; n = { x: nx, z: nz }; } return n; } }
     const q = along(s.x, s.z); if (q > 19) { let n = null; const v = across(s.x, s.z), push = (dq, dv) => { s.x += -0.8862 * dq - 0.4633 * dv; s.z += -0.4633 * dq + 0.8862 * dv; }; if (q > sEnd - m) { push(sEnd - m - q, 0); n = { x: 0.8862, z: 0.4633 }; } const w = v - drift(q), L = 45 - m; if (Math.abs(w) > L) { push(0, Math.sign(w) * L - w); n = { x: 0.4633 * Math.sign(w), z: -0.8862 * Math.sign(w) }; } return n; }
     if (s.x < R0.minX + m) { s.x = R0.minX + m; return { x: 1, z: 0 }; } if (s.x > R0.maxX - m) { s.x = R0.maxX - m; return { x: -1, z: 0 }; } if (s.z < R0.minZ + m) { s.z = R0.minZ + m; return { x: 0, z: 1 }; } if (s.z > R0.maxZ - m) { s.z = R0.maxZ - m; return { x: 0, z: -1 }; } return null; } };
-  return { spawn: { x: -46.5, z: -362.6, heading: 1.1 - Math.PI, ...(J.spawn || {}) }, bounds, pois: (J.pois || []).concat(J2?.pois || []), grade, uniforms: UR, mats, root, capture, sky, look: L, probeAt, pipe, perf, warmUp, small, crowns, probeCam };
+  return { walk: J.walk, doors, alone: !!J.alone, spawn: { x: -46.5, z: -362.6, heading: 1.1 - Math.PI, ...(J.spawn || {}) }, bounds, pois: (J.pois || []).concat(more.flatMap((q) => q[0].pois || [])), grade, uniforms: UR, mats, root, capture, sky, look: L, probeAt, pipe, perf, warmUp, small, crowns, probeCam };
 }
