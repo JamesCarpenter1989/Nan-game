@@ -186,8 +186,8 @@ export async function loadBike(ctx, o = {}) {
   const hl = V(...(J.headlight || [0, 0.8495, -0.645]));
 // halogen low beam (about 3000 K, inverse-square): a long flat hot spot plus the wide spill that pools in front of the wheel.
   // No cookie texture: the road material already uses nearly every texture unit a phone allows.
-  const beam = (cd, ang, far, reach) => { const l = new THREE.SpotLight(0xffd3a1, 0, reach, ang, 1, 2); l.castShadow = false; l.visible = false; l.position.copy(toSteer(hl.clone().setZ(hl.z - 0.06))); l.target.position.copy(toSteer(V(0, 0, hl.z - far))); steerG.add(l, l.target); ctx.night.light(l, cd); return l; };
-  beam(780, 0.46, 40, 70); beam(110, 0.92, 5, 24);
+  const beam = (cd, ang, far, reach, fall = 2) => { const l = new THREE.SpotLight(0xffd3a1, 0, reach, ang, 1, fall); l.castShadow = false; l.visible = false; l.position.copy(toSteer(hl.clone().setZ(hl.z - 0.06))); l.target.position.copy(toSteer(V(0, 0, hl.z - far))); steerG.add(l, l.target); ctx.night.light(l, cd); return l; };
+  beam(98, 0.46, 40, 70, 1.25); beam(110, 0.92, 5, 24);
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 16; i++) r.addColorStop(i / 16, `rgba(255,255,255,${(0.75 * Math.pow(1 - i / 16, 3.6)).toFixed(4)})`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const glow = (color, size, pos, parent) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.setScalar(size); s.position.copy(pos); s.visible = false; parent.add(s); return s; };
   const gH = glow(0xffe2b0, 0.55, toSteer(hl.clone().setZ(hl.z - 0.03)), steerG), gT = glow(0xff2a14, 0.34, V(0, J.lampY || 0.7265, 1.03), sprung);

@@ -83,6 +83,7 @@ class SunLightShadow extends LightShadow {
 		 */
 		this.isSunLightShadow = true;
 		this.splitDistance = 0;
+		this.held = - 1; // index of a cascade to leave as it was drawn last time
 		// Nan: each cascade's texel grid is pinned to a world point near the viewer, so it turns about that point when the sun moves
 		// (about the far-off origin the whole grid would slide). The pin follows in whole texels: moving it never shifts the grid.
 		this.follow = new Vector3();
@@ -252,6 +253,8 @@ class SunLightShadow extends LightShadow {
 		for ( let i = 0; i < _cascadeCount; i ++ ) {
 
 			// each cascade covers the fade band of the previous one so both can be sampled while blending
+
+			if ( i === this.held ) continue; // still showing the last drawn one
 
 			const cascadeNear = i === 0 ? splits[ 0 ] : this._cascadeData[ i - 1 ].z;
 			const cascadeFar = splits[ i + 1 ];

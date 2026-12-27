@@ -9281,6 +9281,8 @@ const _projScreenMatrix = /*@__PURE__*/ new Matrix4();
 const _lightPositionWorld = /*@__PURE__*/ new Vector3();
 const _lookTarget = /*@__PURE__*/ new Vector3();
 
+let _wide = false; // Nan: drawing the wide far part of the sun's shadow
+
 function WebGLShadowMap( renderer, objects, capabilities ) {
 
 	let _frustum = new Frustum();
@@ -9543,6 +9545,10 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 			for ( let face = 0; face < faceCount; face ++ ) {
 
+				if ( shadow.held === face ) continue; // Nan: this part of the shadow picture is still good, keep it
+
+				_wide = shadow.isSunLightShadow === true && face === 1;
+
 				const shadowCamera = shadow.getCamera( face );
 
 				if ( light.isPointLight ) {
@@ -9587,7 +9593,14 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 					if ( face === 0 ) {
 
 						renderer.setRenderTarget( shadow.map );
-						renderer.clear();
+
+						if ( shadow.held === 1 ) { // Nan: wipe only the part that is drawn again
+
+							_viewport.set( 0, 0, _viewportSize.x, _viewportSize.y ); _state.scissor( _viewport ); _state.setScissorTest( true );
+							renderer.clear();
+							_state.setScissorTest( false );
+
+						} else renderer.clear();
 
 					}
 
@@ -9774,7 +9787,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		if ( visible && ( object.isMesh || object.isLine || object.isPoints ) ) {
 
-			if ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) ) {
+			if ( ( object.castShadow && ! ( _wide && object.userData.nearShadow ) || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) ) {
 
 				object.modelViewMatrix.multiplyMatrices( shadowCamera.matrixWorldInverse, object.matrixWorld );
 

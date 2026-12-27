@@ -12,7 +12,7 @@ addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
 // ---------- renderer ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: /[?&]q=low/.test(location.search), powerPreference: 'high-performance' });
 const mobile = matchMedia('(pointer:coarse)').matches || innerWidth < 820;
 renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.6 : 2));
 renderer.setSize(innerWidth, innerHeight, false);
@@ -47,7 +47,7 @@ const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
 const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
-const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene);
+const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) q.userData.nearShadow = true; }); }; own(); // you and the bike never need the far shadow picture
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 let toastT = 0;
@@ -138,7 +138,7 @@ function setMode(m) {
     if (m === 'ride' && from !== 'home') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
   if (m === 'viewer') { camera.fov = 32; /* a portrait lens: a wide one up close swells the nose */ camera.updateProjectionMatrix(); }
-  if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); // full detail only where you can see it
+  if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); own(); // full detail only where you can see it
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
@@ -206,6 +206,10 @@ function frame() {
 }
 { load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(loop);
+// how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto starts sharp and steps down once if the frame rate stays low
+{ const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), size = (r) => { r = Math.min(r, top); if (Math.abs(renderer.getPixelRatio() - r) > 0.01) { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); } }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), slow = false;
+  const set = () => { size(k === 2 ? 1.25 : k === 1 || !slow ? top : 1.35); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; slow = false; kept('px', NAMES[k]); set(); }; set();
+  if (street.perf) street.perf.ease = () => { if (k !== 0 || slow) return false; slow = true; set(); return true; }; }
 { const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
 
