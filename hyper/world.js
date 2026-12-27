@@ -43,10 +43,13 @@ export async function loadWorld(ctx, env, o) {
   // piece 3 goes past the junction and up Montien Road to Local Bean
   const B3 = J2 && new URLSearchParams(location.search).get('piece') !== '1' ? o.base3 || o.base + 'm2/' : null, J3 = B3 ? await fetch(B3 + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
   if (J3) for (const e of J3.meshes) if (e.mat === 'signs2') e.mat = 'signs3'; // each stretch has its own printed signs
-  const more = [[J2, B2], [J3, B3]].filter((q) => q[0]);
+  // piece 4 turns left at the junction and follows Ropmueang Road to the corner shop
+  const B4 = J3 && new URLSearchParams(location.search).get('piece') !== '2' ? o.base4 || o.base + 'm3/' : null, J4 = B4 ? await fetch(B4 + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+  if (J4) for (const e of J4.meshes) if (e.mat === 'signs2') e.mat = 'signs4';
+  const more = [[J2, B2], [J3, B3], [J4, B4]].filter((q) => q[0]);
   const along = (x, z) => -0.8862 * (x + 42.8) - 0.4633 * (z + 359.3), across = (x, z) => -0.4633 * (x + 42.8) + 0.8862 * (z + 359.3), drift = (q) => -1.3 + Math.max(0, q - 10) * 0.0148; // Mahawong Road: metres along it, metres across it, its true middle
-  const old = (x, z, w = 47) => J2 && along(x, z) > 19.6 && Math.abs(across(x, z)) < w, old2 = (x, z) => { if (!J3) return false; const q = along(x, z), v = across(x, z); return q > (v > 0 ? 207.5 : 217) && Math.abs(v) < 90; }, old3 = (x, z) => along(x, z) > 218.3 && across(x, z) < -8, inG = (g, x, z) => x > g[0] && x < g[1] && z > g[2] && z < g[3];
-  const cutBy = (a) => [0, 1].map((i) => (a[i] ? new THREE.Vector4(a[i].ground[0] + 0.05, a[i].ground[1] - 0.05, a[i].ground[2] + 0.05, a[i].ground[3] - 0.05) : new THREE.Vector4(1, 0, 1, 0))); // where the next pieces have their own ground
+  const old = (x, z, w = 47) => J2 && along(x, z) > 19.6 && Math.abs(across(x, z)) < w, old2 = (x, z) => { if (!J3) return false; const q = along(x, z), v = across(x, z); return q > (v > 0 ? 207.5 : 217) && Math.abs(v) < 90; }, old3 = (x, z) => along(x, z) > 218.3 && across(x, z) < -8, rop = (x, z) => [(x + 323) * -0.6605 + (z + 501.4) * 0.7508, (x + 323) * -0.7508 + (z + 501.4) * -0.6605], /* Ropmueang: metres from the junction, metres right of its middle */ far4 = (x, z) => x < -322.5 && z < -345, m2b4 = (x, z) => { const [a, b] = rop(x, z); return a > 16.6 && b < -5; }, wire4 = (x, z) => rop(x, z)[1] > 1.2 && x < -316, inG = (g, x, z) => x > g[0] && x < g[1] && z > g[2] && z < g[3];
+  const cutBy = (a) => [0, 1, 2].map((i) => (a[i] ? new THREE.Vector4(a[i].ground[0] + 0.05, a[i].ground[1] - 0.05, a[i].ground[2] + 0.05, a[i].ground[3] - 0.05) : new THREE.Vector4(1, 0, 1, 0))); // where the next pieces have their own ground
   const sky = await createSky(ctx, env, o.sky || './hyper/assets/', o.low), S = sky.S, probe = new Uint8Array(await (await fetch(o.base + 'probe.bin')).arrayBuffer());
   await MeshoptDecoder.ready;
   const aniso = Math.min(o.low ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
@@ -55,7 +58,7 @@ export async function loadWorld(ctx, env, o) {
   const U = {
     uSky: { value: new C3() }, uSun: { value: new C3() }, uSunW: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uSpec: { value: 1 }, uPxl: { value: 0.001 },
     uSkyZ: { value: S.lobZ }, uSkyW: { value: S.lobW }, uSkyE: { value: S.lobE }, uSW: { value: new THREE.Vector4() }, uSW5: { value: 0 }, uHole: { value: [0, 1].map((i) => new THREE.Vector4(...(J.holes?.[i] || [1, 0, 1, 0]))) }, uLa: { value: 0 }, uLb: { value: 0 }, uSign: { value: 0 }, uDamp: { value: 0 }, uGLD: { value: null }, uLP: { value: Array.from({ length: 10 }, () => new V3()) }, uLC: { value: Array.from({ length: 10 }, () => new V3()) },
-    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: cutBy([J2, J3]) }, uTurn: { value: 0 },
+    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: cutBy([J2, J3, J4]) }, uTurn: { value: 0 },
   };
 
   /* ---------- textures ---------- */
@@ -64,7 +67,7 @@ export async function loadWorld(ctx, env, o) {
   let done = 0, total = 1; const step = () => { done++; o.progress?.(Math.min(1, done / total)); };
   const tex = (name, srgb, clampUV) => texCache[name] ||= (async () => {
     total++;
-    const t = o.dev ? await tl.loadAsync(TB + 'tex/' + name + (/^(signs[23]?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(TB + 'tex/' + name + '.ktx2');
+    const t = o.dev ? await tl.loadAsync(TB + 'tex/' + name + (/^(signs[234]?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(TB + 'tex/' + name + '.ktx2');
     if (o.dev) t.flipY = false;
     t.wrapS = t.wrapT = clampUV ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; step(); return t;
   })();
@@ -141,16 +144,16 @@ export async function loadWorld(ctx, env, o) {
 
   /* ---------- ground: asphalt, concrete and soil (all three road tiles computed from scratch, matched to Mahawong Road and Phakong) blended by a painted mask, lit by its own light map ---------- */
   const GROUND_PARS = /* glsl */`
-    uniform sampler2D tMask, rC, rT, rW, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2], uCut[2]; uniform float uDamp, uTurn; float gDamp;
+    uniform sampler2D tMask, rC, rT, rW, tS, tSn, uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uSkyZ, uSkyW, uSkyE, uLP[10], uLC[10]; uniform vec4 uHole[2], uCut[3]; uniform float uDamp, uTurn; float gDamp;
     uniform vec3 mS; float gRough; vec3 gN; float gIn;
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     vec3 tileAt(sampler2D t, vec2 u, vec2 o) { return textureGrad(t, u + o, dFdx(u), dFdy(u)).rgb; }`;
   const GROUND_MAP = /* glsl */`
-    vec2 gp = vW.xz; for (int i = 0; i < 2; i++) if (gp.x > uCut[i].x && gp.x < uCut[i].y && gp.y > uCut[i].z && gp.y < uCut[i].w) discard; for (int i = 0; i < 2; i++) if (gp.x > uHole[i].x && gp.x < uHole[i].y && gp.y > uHole[i].z && gp.y < uHole[i].w) discard; vec2 guv = (gp - uGR.xz) / (uGR.yw - uGR.xz); gIn = step(0.0, guv.x) * step(guv.x, 1.0) * step(0.0, guv.y) * step(guv.y, 1.0);
+    vec2 gp = vW.xz; for (int i = 0; i < 3; i++) if (gp.x > uCut[i].x && gp.x < uCut[i].y && gp.y > uCut[i].z && gp.y < uCut[i].w) discard; for (int i = 0; i < 2; i++) if (gp.x > uHole[i].x && gp.x < uHole[i].y && gp.y > uHole[i].z && gp.y < uHole[i].w) discard; vec2 guv = (gp - uGR.xz) / (uGR.yw - uGR.xz); gIn = step(0.0, guv.x) * step(guv.x, 1.0) * step(0.0, guv.y) * step(guv.y, 1.0);
     vec4 mk = mix(vec4(0.0, 1.0, 0.0, 0.5), texture2D(tMask, clamp(guv, 0.0, 1.0)), gIn);
     vec3 s1 = texture2D(tS, gp / 2.1).rgb;
     // slabs: along Mahawong Road, or square to the forecourt
-    vec2 q = gp - vec2(-42.8, -359.3), sd = vec2(-0.8862, -0.4633), vd = vec2(-0.4633, 0.8862); vec2 rp = vec2(dot(q, sd), dot(q, vd)); rp.y -= uTurn * max(rp.x - 10.0, 0.0) * 0.0148;
+    vec2 q = gp - vec2(-42.8, -359.3), sd = vec2(-0.8862, -0.4633), vd = vec2(-0.4633, 0.8862); vec2 rp = vec2(dot(q, sd), dot(q, vd)); if (uTurn > 1.5) { q = gp - vec2(-323.0, -501.4); sd = vec2(-0.6605, 0.7508); vd = vec2(-0.7508, -0.6605); rp = vec2(dot(q, sd), dot(q, vd) - 1.4); } else rp.y -= uTurn * max(rp.x - 10.0, 0.0) * 0.0148;
     float onR = step(-6.5, rp.y) * step(rp.y, 3.75) * step(-24.0, rp.x), road = onR; onR = max(onR, uTurn); vec2 ax = onR > 0.5 ? sd : vec2(0.0, 1.0), ay = onR > 0.5 ? vd : vec2(1.0, 0.0); vec2 lp = onR > 0.5 ? rp : gp.yx;
     vec2 cell = onR > 0.5 ? vec2(floor((rp.x + 24.0) / 5.0), road < 0.5 ? floor(rp.y / 4.4) + 9.0 : rp.y < -2.9 ? 0.0 : rp.y < 0.15 ? 1.0 : 2.0) : vec2(floor((gp.y + 336.0) / 5.2), floor((gp.x + 45.0) / 4.6)) + 40.0;
     float id = h21(cell + 0.37), id2 = h21(cell + 7.13);
@@ -184,11 +187,11 @@ export async function loadWorld(ctx, env, o) {
   const emissive = { bulb: [0xffb060, 9, 0.25], lampw: [0xe8f0ff, 7, 0.25], paper: [0xffb040, 1.2, 0.02] };
   function material(name) {
     if (mats[name]) return mats[name];
-    const leaf = LEAF(name), d = J.mats[name] || J2?.mats[name] || (name === 'signs3' && { ...J3.mats.signs2, set: 'signs3' }) || J3?.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || J2?.tex[d.set] || (d.set === 'signs3' && J3.tex.signs2) || J3?.tex[d.set] || {};
+    const leaf = LEAF(name), d = J.mats[name] || J2?.mats[name] || (name === 'signs3' && { ...J3.mats.signs2, set: 'signs3' }) || (name === 'signs4' && { ...J4.mats.signs2, set: 'signs4' }) || J3?.mats[name] || J4?.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || J2?.tex[d.set] || (d.set === 'signs3' && J3.tex.signs2) || (d.set === 'signs4' && J4.tex.signs2) || J3?.tex[d.set] || J4?.tex[d.set] || {};
     const car = !o.low && (name === 'carpaint' || name === 'carglass'), m = new (car ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
     m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' }; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
     if (d.set) {
-      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'chain';
+      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'signs4' || d.set === 'chain';
       if (!signs && !leaf) m.defines.MACRO = '';
       if (leaf) m.defines.LEAFY = '';
       loads.push(tex(d.set + '_c', true).then((x) => { m.map = x; m.needsUpdate = true; }));
@@ -200,7 +203,7 @@ export async function loadWorld(ctx, env, o) {
     if (name === 'glass') { m.transparent = true; m.opacity = 0.42; m.roughness = 0.06; m.depthWrite = false; }
     if (name === 'crack') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.transparent = true; m.opacity = 0.72; m.depthWrite = false; }
     if (name === 'line') { m.polygonOffset = true; m.polygonOffsetFactor = -2; }
-    if (['signs', 'chain', 'paper', 'food'].includes(name) || d.set === 'signs' || d.set === 'signs2') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; } // printed faces always win over the board behind
+    if (['signs', 'chain', 'paper', 'food'].includes(name) || /^signs/.test(d.set)) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; } // printed faces always win over the board behind
     if (name === 'rope' && !o.low) { m.transparent = true; m.depthWrite = false; m.defines.WIRE = ''; }
     if (emissive[name]) { const [c, n, b] = emissive[name]; m.emissive = new C3(c); ctx.night.mat(m, n, b); const it = ctx.night.items.at(-1); it.own = n; it.house = name === 'bulb'; }
     patch(m, leaf ? 'leaf' : name === 'line' ? 'line' : 'std', { mean: t.mean, con: d.con }); if (car) dressPaint(m, name);
@@ -226,7 +229,7 @@ export async function loadWorld(ctx, env, o) {
     }
     const ix = new Uint8Array(e.i * 4); MeshoptDecoder.decodeIndexBuffer(ix, e.i, 4, B.subarray(e.idx[0], e.idx[0] + e.idx[1])); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix.buffer), 1));
     const stand = J2 && pc[0] === J && e.lo[0] < -58 && e.mat !== 'hill' && ['far', 'street', 'ground', 'cars', 'trees'].includes(e.zone);
-    const stand2 = J3 && pc[0] === J2 && e.lo[0] < -190 && (e.zone === 'far' ? old2 : e.zone === 'mwD' && old3);
+    const stand2 = J3 && pc[0] === J2 && e.lo[0] < -190 && (e.zone === 'far' ? old2 : e.zone === 'mwD' && old3) || (J4 && pc[0] === J3 && e.lo[0] < -315 && (e.zone === 'far' ? far4 : e.zone === 'm2B' ? m2b4 : e.mat === 'rope' && wire4)) || (J4 && pc[0] === J4 && e.zone === 'm3C' && ((x, z) => rop(x, z)[0] > 260.5)), owner = pc[0] === J2 ? 2 : 3;
     const cull = stand || stand2 || (parked && e.zone === 'cars') ? (a) => { const p = g.attributes.position.array, out = [], rest = []; for (let i = 0; i < a.length; i += 3) { const v = [0, 1, 2].map((c) => e.lo[c] + (p[a[i] * 4 + c] + p[a[i + 1] * 4 + c] + p[a[i + 2] * 4 + c]) / 3 * e.sc); if (!(stand && old(v[0], v[2], e.zone === 'far' ? 72 : 47)) && !(stand2 && stand2(v[0], v[2])) && !(parked && e.zone === 'cars' && parked.inside(...v))) out.push(a[i], a[i + 1], a[i + 2]); else if (stand2) rest.push(a[i], a[i + 1], a[i + 2]); } part = rest; return new Uint32Array(out); } : null; // the hand-made cars leave their place to the real ones
     let rest = null; if (cull) { const k = cull(g.index.array); if (stand2 && part.length) rest = new Uint32Array(part); if (!k.length && !rest) { g.dispose(); return; } g.setIndex(new THREE.BufferAttribute(k, 1)); }
     // positions / uvs are quantised: fold the scale into the mesh matrix and a texture transform
@@ -243,23 +246,24 @@ export async function loadWorld(ctx, env, o) {
       if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(cull ? cull(new Uint32Array(sx.buffer)) : new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
       const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); bag.push(sm); mesh.castShadow = false; mesh.userData.light = true; }
     if (LEAF(e.mat)) crowns.push({ mesh, n: e.i, r: g.boundingSphere.radius * e.sc, c: g.boundingSphere.center.clone().multiplyScalar(e.sc).add(mesh.position) });
-    if (rest) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(rest, 1)); h.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(h, m); q.position.copy(mesh.position); q.scale.copy(mesh.scale); q.updateMatrix(); q.matrixAutoUpdate = false; q.name = mesh.name + ':standin'; q.receiveShadow = true; q.visible = !LIVE[2]?.core; root.add(q); bag.push(q); standins.push(q); }
+    if (rest) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(rest, 1)); h.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(h, m); q.position.copy(mesh.position); q.scale.copy(mesh.scale); q.updateMatrix(); q.matrixAutoUpdate = false; q.name = mesh.name + ':standin'; q.receiveShadow = true; q.userData.owner = owner; q.visible = !LIVE[owner]?.core; root.add(q); bag.push(q); standins.push(q); }
     if (e.mat === 'hill') bag = []; // the hills are always there
     root.add(mesh); bag.push(mesh); tris += e.i / 3;
   }
   const LIVE = pieces.map((pc) => ({ pc, core: null, fine: null })), at0 = o.at || [-46, -362]; let busy = false;
   const span = (K, x, z) => { const g = K.ground; return Math.hypot(Math.max(g[0] - x, 0, x - g[1]), Math.max(g[2] - z, 0, z - g[3])); };
+  const bin = async (pc, f) => { const r = await fetch(pc[1] + f + (pc[0].z ? '.z' : '')); if (!r.ok) throw new Error('missing ' + f); return pc[0].z ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : r.arrayBuffer(); }; // the geometry travels squeezed
   async function bring(L, tier, calm) { const bag = [], pc = L.pc, want = pc[0].meshes.filter((e) => isFine(e) === (tier === 'fine'));
-    for (let i = 0; i < pc[0].files.length; i++) { const list = want.filter((e) => e.file === i); if (!list.length) continue; const B = new Uint8Array(await (await fetch(pc[1] + pc[0].files[i])).arrayBuffer());
-      for (const e of list) { addMesh(pc, e, B, bag); if (calm) await new Promise((r) => requestAnimationFrame(r)); } if (!calm) step(); } L[tier] = bag; for (const q of standins) q.visible = !LIVE[2]?.core; }
-  function drop(L, tier) { const gone = new Set(L[tier]); for (const m of gone) { root.remove(m); m.geometry.dispose(); } for (let i = small.length; i--;) if (gone.has(small[i])) small.splice(i, 1); for (let i = crowns.length; i--;) if (gone.has(crowns[i].mesh)) crowns.splice(i, 1); L[tier] = null; for (const q of standins) q.visible = !LIVE[2]?.core; }
+    for (let i = 0; i < pc[0].files.length; i++) { const list = want.filter((e) => e.file === i); if (!list.length) continue; const B = new Uint8Array(await bin(pc, pc[0].files[i]));
+      for (const e of list) { addMesh(pc, e, B, bag); if (calm) await new Promise((r) => requestAnimationFrame(r)); } if (!calm) step(); } L[tier] = bag; for (const q of standins) q.visible = !LIVE[q.userData.owner]?.core; }
+  function drop(L, tier) { const gone = new Set(L[tier]); for (const m of gone) { root.remove(m); m.geometry.dispose(); } for (let i = small.length; i--;) if (gone.has(small[i])) small.splice(i, 1); for (let i = crowns.length; i--;) if (gone.has(crowns[i].mesh)) crowns.splice(i, 1); L[tier] = null; for (const q of standins) q.visible = !LIVE[q.userData.owner]?.core; }
   const REACH = { core: [80, 120], fine: [30, 45] };
   async function follow(x, z, calm) { if (busy) return; busy = true; try {
     for (const L of LIVE) for (const t of ['fine', 'core']) if (L[t] && span(L.pc[0], x, z) > REACH[t][1]) drop(L, t);
     for (const t of ['core', 'fine']) for (const L of [...LIVE].sort((a, b) => span(a.pc[0], x, z) - span(b.pc[0], x, z))) if (!L[t] && span(L.pc[0], x, z) < REACH[t][0]) { await bring(L, t, calm); if (calm) return; } } finally { busy = false; } }
   for (const [K] of pieces) for (const e of K.meshes) material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat); // every paint is ready before its street arrives
   total += 6; await follow(at0[0], at0[1], false);
-  if (!o.low) setTimeout(async () => { for (const L of LIVE) if (!L.core) for (const f of L.pc[0].files) await fetch(L.pc[1] + f).then((r) => r.arrayBuffer()).catch(() => null); }, 15000); // fetch the next street quietly, so it is there when he gets to it
+  if (!o.low) setTimeout(async () => { for (const L of LIVE) if (!L.core) for (const f of L.pc[0].files) await fetch(L.pc[1] + f + (L.pc[0].z ? '.z' : '')).then((r) => r.arrayBuffer()).catch(() => null); }, 15000); // fetch the next street quietly, so it is there when he gets to it
 
   // ground plane
   const gm = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm.name = 'ground'; gm.map = null;
@@ -274,7 +278,7 @@ export async function loadWorld(ctx, env, o) {
   // the second piece has its own light maps; the hour drives both, and the rider reads whichever piece he is on
   const UR = { ...U }, PX = []; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k] = { value: U[k].value };
   for (const [K, b0] of more) { const [mk2, ...g2] = await Promise.all([plain('mask.webp', b0), ...GLN.map((n) => plain('gl_' + n + '.png', b0))]); mk2.generateMipmaps = true; mk2.minFilter = THREE.LinearMipmapLinearFilter; mk2.anisotropy = aniso; mk2.needsUpdate = true;
-    const rt = lampRT.clone(); rt.setSize(g2[2].image.width, g2[2].image.height); PX.push({ J: K, mask: mk2, sun: g2.slice(4), la: g2[2], lb: g2[3], rt, u: { uGL0: { value: g2[0] }, uGLD: { value: g2[1] }, uGL1: { value: g2[5] }, uGL2: { value: g2[7] }, uGL3: { value: rt.texture }, uGR: { value: new THREE.Vector4(...K.ground) }, uCut: { value: cutBy(K === J2 ? [J3] : []) }, uTurn: { value: 1 } } }); }
+    const rt = lampRT.clone(); rt.setSize(g2[2].image.width, g2[2].image.height); PX.push({ J: K, mask: mk2, sun: g2.slice(4), la: g2[2], lb: g2[3], rt, u: { uGL0: { value: g2[0] }, uGLD: { value: g2[1] }, uGL1: { value: g2[5] }, uGL2: { value: g2[7] }, uGL3: { value: rt.texture }, uGR: { value: new THREE.Vector4(...K.ground) }, uCut: { value: cutBy(K === J2 ? [J3, J4] : K === J3 ? [J4] : []) }, uTurn: { value: K === J4 ? 2 : 1 } } }); }
   const pieceAt = (x, z) => { for (let i = PX.length - 1; i >= 0; i--) if (inG(PX[i].J.ground, x, z)) return i + 1; return 0; }; let urOn = null; // 0 = the station corner
   function rideMaps(x, z) { const on = pieceAt(x, z), g = on ? PX[on - 1].u : U; for (const k of ['uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGLD', 'uGR']) UR[k].value = g[k].value; urOn = on; }
   function mixLamps() { const n = U.uNight.value, x = U.uLa.value / n, y = U.uLb.value / n, k = x.toFixed(2) + y.toFixed(2); if (k === lampK) return; lampK = k; lampM.uniforms.k.value.set(x, y); const t = renderer.getRenderTarget(); for (const [A, B, R] of [[gLa, gLb, lampRT], ...PX.map((q) => [q.la, q.lb, q.rt])]) { lampM.uniforms.a.value = A; lampM.uniforms.b.value = B; renderer.setRenderTarget(R); renderer.render(lampS, lampC); } renderer.setRenderTarget(t); }
@@ -290,7 +294,7 @@ export async function loadWorld(ctx, env, o) {
   await Promise.all(loads);
 
   /* ---------- bike collision + ride height ---------- */
-  const COLS = J.col.filter(([x, z]) => !old(x, z)).concat(more.flatMap((q) => q[0].col || []));
+  const COLS = J.col.filter(([x, z]) => !old(x, z)).concat(more.flatMap((q) => (q[0] === J3 && J4 ? (q[0].col || []).filter(([x, z]) => !m2b4(x, z)) : q[0].col) || []));
   for (const [x, z, w, d, ry] of parked ? parked.solids(COLS) : COLS) ctx.colliders.push({ x, z, hw: w / 2, hd: d / 2, ry, bikeOnly: !!J.alone });
   ctx.heightAt = (x, z) => { const at = pieceAt(x, z), K = at ? PX[at - 1].J : J, H = K.hg;
     const fx = (x - K.ground[0]) / H.c - 0.5, fz = (z - K.ground[2]) / H.c - 0.5; if (!(fx >= 0 && fz >= 0 && fx < H.nx - 1 && fz < H.nz - 1)) return 0;
@@ -307,7 +311,7 @@ export async function loadWorld(ctx, env, o) {
   function capStep() {
     if (o.low) return; cube ||= new THREE.CubeCamera(0.3, 700, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false })); pm ||= new THREE.PMREMGenerator(renderer);
     const vis = SHINY.map((m) => m.visible), au = renderer.shadowMap.autoUpdate; SHINY.forEach((m) => { m.visible = false; });
-    if (capFace === 0) capP2 = pieceAt(UR.x || 0, UR.z || 0); if (capP2 === 2) cube.position.set(J3.cap[0], 1.7, J3.cap[1]); else if (capP2) cube.position.set(-150, 1.7, -413); else if (J.alone) cube.position.set(J.cap[0], 1.7, J.cap[1]); else cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, probeCam(cube.children[capFace])); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
+    if (capFace === 0) capP2 = pieceAt(UR.x || 0, UR.z || 0); if (capP2 === 3) cube.position.set(J4.cap[0], 1.7, J4.cap[1]); else if (capP2 === 2) cube.position.set(J3.cap[0], 1.7, J3.cap[1]); else if (capP2) cube.position.set(-150, 1.7, -413); else if (J.alone) cube.position.set(J.cap[0], 1.7, J.cap[1]); else cube.position.set(-27.5, 1.7, -314.5); if (capFace < 6) { if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld(true); const rt0 = renderer.getRenderTarget(), sm = renderer.shadowMap, nu = sm.needsUpdate, sc = env.sunCascades?.shadow, su = sc?.needsUpdate; sm.autoUpdate = false; sm.needsUpdate = false; hideForProbe(true); renderer.setRenderTarget(cube.renderTarget, capFace); renderer.render(scene, probeCam(cube.children[capFace])); hideForProbe(false); renderer.setRenderTarget(rt0); sm.needsUpdate = nu; if (sc) sc.needsUpdate = su; capFace++; }
     renderer.shadowMap.autoUpdate = au; SHINY.forEach((m, i) => { m.visible = vis[i]; }); if (capFace < 6 || capStop++ === 0) return; capStop = 0;
     capK ^= 1; const rt = envRTs[capK] = pm.fromCubemap(cube.renderTarget.texture, envRTs[capK]); capFace = -1; capPre = capPreN; for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = rt.texture; }
   }
@@ -381,7 +385,7 @@ export async function loadWorld(ctx, env, o) {
   }
   sky.update(0.016); solveHour();
   console.info('hyper: ' + Math.round(tris / 1000) + 'k triangles, ' + J.meshes.length + ' meshes, ' + Math.round(performance.now() - T0) + ' ms');
-  const R0 = J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, sEnd3 = J3 ? along(...J3.end) : 0, sEnd2 = J2 ? along(...J2.end) : 0, bounds = !J2 ? R0 : { ...R0, solve(s, m) { const sEnd = J3 && LIVE[2].core ? sEnd3 : sEnd2; // the ride area: the old square, and a strip along Mahawong Road
+  const R0 = J.bounds || { minX: -88, maxX: 24, minZ: -396, maxZ: -262 }, sEnd3 = J3 ? along(...J3.end) : 0, sEnd2 = J2 ? along(...J2.end) : 0, bounds = !J2 ? R0 : { ...R0, solve(s, m) { const S4 = J4 && LIVE[3].core ? J4.strip : null; if (S4) { const [a, b] = rop(s.x, s.z); if (a > 20 && Math.abs(b) < S4.w + 10) { const A = Math.min(a, S4.b - m), B = clamp(b, m - S4.w, S4.w - m); if (A === a && B === b) return null; s.x += S4.u[0] * (A - a) + S4.n[0] * (B - b); s.z += S4.u[1] * (A - a) + S4.n[1] * (B - b); const k = A < a ? -1 : 0, j = A < a ? 0 : Math.sign(B - b); return { x: S4.u[0] * k + S4.n[0] * j, z: S4.u[1] * k + S4.n[1] * j }; } } const sEnd = S4 ? along(-323, -501.4) + 36 : J3 && LIVE[2].core ? sEnd3 : sEnd2; // the ride area: the old square, and a strip along Mahawong Road
     const SD = J3?.side; if (SD && across(s.x, s.z) - drift(along(s.x, s.z)) > 9 && s.x < -245) { // up Montien Road: a strip that follows its bends
       let b = 1e9, c = null; for (const p of SD.line) { const e = Math.hypot(p[0] - s.x, p[1] - s.z); if (e < b) { b = e; c = p; } }
       if (b < SD.w + 6) { let n = null; if (s.z > SD.end - m) { s.z = SD.end - m; n = { x: 0, z: -1 }; } if (b > SD.w - m && s.z < c[1] + 6) { const k = (SD.w - m) / b, nx = (c[0] - s.x) / b, nz = (c[1] - s.z) / b; s.x = c[0] - nx * b * k; s.z = c[1] - nz * b * k; n = { x: nx, z: nz }; } return n; } }
