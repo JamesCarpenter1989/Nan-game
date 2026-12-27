@@ -17488,6 +17488,8 @@ class WebGLRenderer {
 
 		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group ) {
 
+			if ( object.multi !== undefined && object.multi.n === 0 ) return; // Nan: nothing of this paint is in view
+
 			if ( scene === null ) scene = _emptyScene; // renderBufferDirect second parameter used to be fog (could be null)
 
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 );
@@ -17605,7 +17607,12 @@ class WebGLRenderer {
 
 			}
 
-			if ( object.isBatchedMesh ) {
+			if ( object.multi !== undefined ) { // Nan: many ranges of one set of buffers (hyper/multi.js)
+
+				if ( extensions.get( 'WEBGL_multi_draw' ) ) renderer.renderMultiDraw( object.multi.s, object.multi.c, object.multi.n );
+				else for ( let i = 0; i < object.multi.n; i ++ ) renderer.render( object.multi.s[ i ] / 4, object.multi.c[ i ] );
+
+			} else if ( object.isBatchedMesh ) {
 
 				if ( ! extensions.get( 'WEBGL_multi_draw' ) ) {
 
