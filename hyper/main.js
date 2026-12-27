@@ -214,4 +214,4 @@ load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTim
   $('instBtn').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') row.hidden = true; ask = null; }; }
 
 // test hooks
-window.nan = { walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

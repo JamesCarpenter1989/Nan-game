@@ -4,7 +4,7 @@ export function createWalk({ ctx, street, keys }) {
   const W = street.walk, ca = W ? Math.cos(W.a) : 1, sa = W ? Math.sin(W.a) : 0, p = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.05, eye: 0, bob: 0, v: 0 }, mv = { x: 0, y: 0 }, look = { x: 0, y: 0 };
   const loc = (x, z) => { const a = x - W.o[0], b = z - W.o[1]; return [ca * a - sa * b, sa * a + ca * b]; }, wld = (x, z) => [W.o[0] + ca * x + sa * z, W.o[1] - sa * x + ca * z];
   function floor(x, z, y) { // the highest thing he can step on from where he stands
-    let h = ctx.heightAt(x, z); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; if (h > top) h = -99;
+    let h = ctx.heightAt(x, z); if (!W) return h; const [a, b] = loc(x, z), top = y + UP, I = W.inside; if (h > top || (a > I[0] && a < I[1] && b > I[2] && b < I[3])) h = -99; // indoors the garden's own ground does not count
     for (const f of W.floors) if (a > f[0] && a < f[1] && b > f[2] && b < f[3] && f[4] <= top && f[4] > h) h = f[4];
     for (const f of W.ramps) if (a > f[0] && a < f[1] && b > f[2] && b < f[3]) { const q = f[4] + (f[5] - f[4]) * (a - f[0]) / (f[1] - f[0]); if (q <= top + 0.1 && q > h) h = q; }
     return h; }
