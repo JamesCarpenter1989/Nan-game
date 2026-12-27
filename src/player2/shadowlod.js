@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptSimplifier as Z } from '../../vendor/addons/libs/meshopt_simplifier.module.js';
 const cache = new WeakMap();
-export async function lightShadows(root, { min = 3000, keep = 0.3, err = 0.003 } = {}) {
+export async function lightShadows(root, { min = 1500, keep = 0.09, err = 0.012 } = {}) {
   await Z.ready; const list = []; root.traverse((m) => { if (m.isMesh && m.castShadow && !m.userData.shadowLod && m.geometry.index && m.geometry.index.array && m.geometry.index.count > min * 3) list.push(m); });
   for (const m of list) {
     const g = m.geometry, p = g.attributes.position; if (!p.array || p.isInterleavedBufferAttribute) continue; let pg = cache.get(g);
@@ -20,7 +20,7 @@ export async function lightShadows(root, { min = 3000, keep = 0.3, err = 0.003 }
 /* While riding the camera is metres away: the bike, hair and clothes switch to leaner index lists on the same vertices (shape within about a
    millimetre, seams and normals respected). In the wardrobe the full models come back. */
 const lean = new WeakMap();
-export async function rideDetail(root, on, { min = 5000, ratio = 0.3, err = 0.0016 } = {}) {
+export async function rideDetail(root, on, { min = 2500, ratio = 0.12, err = 0.0032 } = {}) {
   await Z.ready; const list = []; root.traverse((m) => { if (m.isMesh && !(m.layers.mask === 2) && m.geometry.index && (m.userData.fullGeo || m.geometry.index.count > min * 3)) list.push(m); });
   for (const m of list) {
     const full = m.userData.fullGeo ||= m.geometry; if (!on) { m.geometry = full; continue; } let g = lean.get(full);

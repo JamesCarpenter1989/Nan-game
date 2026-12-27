@@ -9631,6 +9631,8 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 			}
 
+			{ const gl2 = renderer.getContext(); if ( gl2.invalidateFramebuffer && this.type !== VSMShadowMap ) gl2.invalidateFramebuffer( gl2.FRAMEBUFFER, [ gl2.COLOR_ATTACHMENT0 ] ); } // Nan: only the depth is ever read
+
 			shadow.needsUpdate = false;
 
 		}
