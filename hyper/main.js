@@ -40,12 +40,12 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 ]);
 const env = createEnvironment(ctx);
 env.setHour(9);
-const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, progress: (t) => load(t * 0.86) });
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE && Q.has('alone') ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
 const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
-const sp = TITLE ? SPOT : street.spawn;
+const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
 const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene);
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));

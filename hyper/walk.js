@@ -14,13 +14,13 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide }) {
   const TR = W?.treads || { p: 0.325, c: 0.17, h: 0.245, t: 0.02 };
   function tread(x, z, y) { if (W) { const [a, b] = loc(x, z); for (const f of W.ramps) if (a > f[0] - 0.02 && a < f[1] && b > f[2] && b < f[3]) { const i = Math.floor((f[1] - a) / TR.p), n = Math.round((f[1] - f[0]) / TR.p), hy = f[5] - TR.h * (i + 1) + TR.t; if (i >= n || Math.abs(hy - y) > 0.95) break; const c = f[1] - TR.c - i * TR.p, dir = Math.sin(p.face) * -ca - Math.cos(p.face) * -sa, q = wld(c - Math.sign(dir || 1) * 0.02, b); return { y: hy, x: q[0], z: q[1], stair: 1 }; } }
     const h = floor(x, z, y); return { y: h < -90 ? y : h }; }
-  const gait = createGait({ ground: tread });
+  const Y0 = W?.y0 || 0; const gait = createGait({ ground: tread });
   const out = (o, x0, x1, z0, z1) => { // push a circle out of a box
     const cx = clamp(o[0], x0, x1), cz = clamp(o[1], z0, z1), dx = o[0] - cx, dz = o[1] - cz, d = Math.hypot(dx, dz);
     if (d >= R) return; if (d > 1e-5) { o[0] = cx + dx / d * R; o[1] = cz + dz / d * R; return; }
     const l = o[0] - x0, r = x1 - o[0], u = o[1] - z0, w = z1 - o[1], m = Math.min(l, r, u, w); if (m === l) o[0] = x0 - R; else if (m === r) o[0] = x1 + R; else if (m === u) o[1] = z0 - R; else o[1] = z1 + R; };
   function solve() {
-    if (W) { const q = loc(p.x, p.z); for (let k = 0; k < 2; k++) for (const w of W.walls) if (p.y + 1.7 > w[4] && p.y + 0.25 < w[5]) out(q, w[0], w[1], w[2], w[3]); if (!W.open) { const d = W.door; if (p.y > -1) out(q, d[0] - 0.95, d[0] + 0.95, d[1] - 0.05, d[1] + 0.05); } [p.x, p.z] = wld(q[0], q[1]); }
+    if (W) { const q = loc(p.x, p.z); for (let k = 0; k < 2; k++) for (const w of W.walls) if (p.y + 1.7 > w[4] && p.y + 0.25 < w[5]) out(q, w[0], w[1], w[2], w[3]); if (!W.open) { const d = W.door; if (p.y > Y0 - 1) out(q, d[0] - 0.95, d[0] + 0.95, d[1] - 0.05, d[1] + 0.05); } [p.x, p.z] = wld(q[0], q[1]); }
     for (const c of ctx.colliders) { if (c.bikeOnly || Math.abs(c.x - p.x) > 40 || Math.abs(c.z - p.z) > 40) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = p.x - c.x, dz = p.z - c.z, q = [a * dx - b * dz, b * dx + a * dz], q0 = q[0], q1 = q[1]; out(q, -c.hw, c.hw, -c.hd, c.hd); if (q[0] !== q0 || q[1] !== q1) { p.x = c.x + a * q[0] + b * q[1]; p.z = c.z - b * q[0] + a * q[1]; } }
     { const s = bike.state, c = Math.cos(s.heading), n = Math.sin(s.heading), dx = p.x - s.x, dz = p.z - s.z; if (Math.abs(p.y - ctx.heightAt(s.x, s.z)) < 1) { const q = [c * dx - n * dz, n * dx + c * dz], a = q[0], b = q[1]; out(q, -0.10, 0.10, -0.62, 0.95); if (q[0] !== a || q[1] !== b) { p.x = s.x + c * q[0] + n * q[1]; p.z = s.z - n * q[0] + c * q[1]; } } } // his own bike
     street.bounds.solve ? street.bounds.solve(p, 0.6) : (p.x = clamp(p.x, street.bounds.minX, street.bounds.maxX), p.z = clamp(p.z, street.bounds.minZ, street.bounds.maxZ)); }
@@ -33,15 +33,15 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide }) {
   eyeB.onclick = () => { eyes = !eyes; eyeB.classList.toggle('sel', eyes); if (eyes) p.yaw = p.face; else p.pitch = clamp(p.pitch, -0.95, 0.55); };
   // ---------- the front doors swing open when he comes near ----------
   let swing = 0; const doors = street.doors || [];
-  function doorsTick(dt) { if (!W || !doors.length) return; const q = loc(p.x, p.z), near = p.y > -1 && Math.hypot(q[0] - W.door[0], q[1] - W.door[1]) < 2.1; swing += ((near ? 1 : 0) - swing) * ease(dt, 3.2); W.open = swing > 0.55; for (const d of doors) d.g.rotation.y = d.d * swing * 1.75; }
+  function doorsTick(dt) { if (!W || !doors.length) return; const q = loc(p.x, p.z), near = p.y > Y0 - 1 && Math.hypot(q[0] - W.door[0], q[1] - W.door[1]) < 2.1; swing += ((near ? 1 : 0) - swing) * ease(dt, 3.2); W.open = swing > 0.55; for (const d of doors) d.g.rotation.y = d.d * swing * 1.75; }
   const doorAt = W ? doors.map((d) => loc(d.g.position.x, d.g.position.z)[0]) : [];
   // ---------- the camera behind him never goes through a wall, a floor or the ground ----------
   function blocked(x, y, z, y0) {
     if (y < ctx.heightAt(x, z) + 0.22 && !(W && inBox(W.inside, ...loc(x, z)))) return true;
     if (W) { const [a, b] = loc(x, z), g = 0.13; for (const w of W.walls) if (y > w[4] - 0.05 && y < w[5] + 0.08 && a > w[0] - g && a < w[1] + g && b > w[2] - g && b < w[3] + g) return true;
       if (inBox(W.inside, a, b, 0.1)) { const F = W.ramps[0]?.[5] ?? 0.34; if (y > F + 2.30) return true; const well = W.ramps.some((f) => inBox(f, a, b, -0.05)); if (!well && y0 < F - 0.2 && y > F - 0.42) return true; if (!well && y0 > F && y < F + 0.15) return true; if (y < W.ramps[0][4] + 0.12) return true; }
-      if (!W.open && y0 > -1 && Math.abs(a - W.door[0]) < 1.05 && Math.abs(b - W.door[1]) < 0.16) return true;
-      if (swing > 0.05 && y0 > -1) for (const q of doorAt) if (Math.abs(a - q) < 0.24 && b > W.door[1] - 0.05 && b < W.door[1] + 1.05) return true; } // the open leaves
+      if (!W.open && y0 > Y0 - 1 && Math.abs(a - W.door[0]) < 1.05 && Math.abs(b - W.door[1]) < 0.16) return true;
+      if (swing > 0.05 && y0 > Y0 - 1) for (const q of doorAt) if (Math.abs(a - q) < 0.24 && b > W.door[1] - 0.05 && b < W.door[1] + 1.05) return true; } // the open leaves
     for (const c of ctx.colliders) { if (c.bikeOnly || c.hw * c.hd < 0.8 || Math.abs(c.x - x) > 30 || Math.abs(c.z - z) > 30) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = x - c.x, dz = z - c.z; if (Math.abs(a * dx - b * dz) < c.hw + 0.12 && Math.abs(b * dx + a * dz) < c.hd + 0.12 && (c.hw * c.hd > 6 || y < 1.6)) return true; }
     return false; }
   let dist = 2.8, side = 0.3, veer = 0, sk = 0, hy = 0, act = null, actT = 0; // act: 'off' | 'on' the bike
