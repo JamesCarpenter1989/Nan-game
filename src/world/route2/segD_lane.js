@@ -1,5 +1,5 @@
 // Segment D, part 2: the junction's north side and the hotel lane (both sides), including the house at
-// James's hotel spot. Helpers come from segD.js (H). x values are real/game x on the lane centreline.
+// The lane. Helpers come from segD.js (H). x values are real/game x on the lane centreline.
 import * as THREE from 'three';
 import { M4 } from '../kit.js';
 
@@ -227,5 +227,5 @@ export function buildLane(H) {
     if (W._segDpole) ps.unshift(W._segDpole); P.stringLine(ps, { tele: 4 });
   }
 
-  return { pois: [{ name: 'James’s hotel', thai: 'ที่พักของเจมส์', x: hotel.x, z: hotel.z + 6, r: 13 }] };
+  return { pois: [] };
 }

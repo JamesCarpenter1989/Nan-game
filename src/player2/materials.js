@@ -13,14 +13,14 @@ export const AMB = { value: new THREE.Vector3(1, 1, 1) }, AMB_SKIN = { value: ne
 // over the body by which way each surface faces (sky above, lit ground below). Without a street the scene's own ambient lights are used.
 export const STREET = { on: false, u: {}, uPos: { value: new THREE.Vector3() } };
 const NEED = ['uSky', 'uSun', 'uSunW', 'uNight', 'uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGR'];
-export function useStreet(u) { STREET.on = !!u && NEED.every((k) => u[k]) && !!u.uGL0.value; if (STREET.on) { for (const k of NEED) STREET.u[k] = u[k]; STREET.u.uGLD = u.uGLD || { value: null }; STREET.key = !!u.uGLD; } }
+export function useStreet(u) { STREET.on = !!u && NEED.every((k) => u[k]) && !!u.uGL0.value; if (STREET.on) { for (const k of NEED) STREET.u[k] = u[k]; STREET.u.uGLD = u.uGLD || { value: null }; STREET.u.uWho = u.uWho || { value: new THREE.Vector4(0, 0, 0, -1) }; STREET.key = !!u.uGLD; } }
 function streetLight(s) {
   if (!STREET.on) return; Object.assign(s.uniforms, STREET.u, { uPos: STREET.uPos });
   s.vertexShader = sub(sub(s.vertexShader, '#include <common>', `#include <common>
-    uniform sampler2D uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR; uniform vec3 uPos, uSky, uSun; uniform float uSunW, uNight; varying vec3 vAmbS, vAmbB, vAmbL; varying float vKey;`), '#include <begin_vertex>', `#include <begin_vertex>
+    uniform sampler2D uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR, uWho; uniform vec3 uPos, uSky, uSun; uniform float uSunW, uNight; varying vec3 vAmbS, vAmbB, vAmbL; varying float vKey;`), '#include <begin_vertex>', `#include <begin_vertex>
     { vec2 g = (uPos.xz - uGR.xz) / (uGR.yw - uGR.xz); float gi = step(0.0, g.x) * step(g.x, 1.0) * step(0.0, g.y) * step(g.y, 1.0); g = clamp(g, 0.001, 0.999);
       vec3 q0 = textureLod(uGL0, g, 1.0).rgb, q1 = textureLod(uGL1, g, 1.0).rgb, q2 = textureLod(uGL2, g, 1.0).rgb, q3 = textureLod(uGL3, g, 1.0).rgb;
-      vAmbS = mix(vec3(0.95), min(q0 * q0 * 1.5, vec3(1.1)), gi) * uSky; vAmbB = mix(q1 * q1, q2 * q2, uSunW) * uSun * gi; vAmbL = q3 * q3 * 4.0 * uNight * gi; vKey = ${STREET.key ? 'mix(1.0, textureLod(uGLD, g, 2.0).r, gi)' : '0.8'}; }`);
+      vAmbS = mix(vec3(0.95), min(q0 * q0 * 1.5, vec3(1.1)), gi) * uSky; vAmbB = mix(q1 * q1, q2 * q2, uSunW) * uSun * gi; vAmbL = q3 * q3 * 4.0 * uNight * gi; vKey = ${STREET.key ? 'mix(1.0, textureLod(uGLD, g, 2.0).r, gi)' : '0.8'}; if (uWho.w >= 0.0) { vAmbS = uWho.rgb; vAmbB = vec3(0.0); vAmbL = vec3(0.0); vKey = uWho.w; } }`);
   s.fragmentShader = sub(sub(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vAmbS, vAmbB, vAmbL; varying float vKey; uniform vec3 uSun; uniform float uNight;'), '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
     { float up = inverseTransformDirection(geometryNormal, viewMatrix).y; float k = up * 0.5 + 0.5; vec3 gt = vec3(0.34, 0.31, 0.27); // warm concrete underfoot
       vec3 below = gt * (vAmbS + vAmbB + uSun * 0.5 * vKey * (1.0 - uNight) + vAmbL);

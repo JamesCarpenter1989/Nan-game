@@ -129,6 +129,8 @@ export function createRider(ctx, opt = {}) {
     const slow = spd < 0.45 ? 1 : 0; foot = lerp(foot, slow, 1 - Math.exp(-dt * (slow ? 6 : 8)));
     st.t = T; st.breath = Math.sin(T * 1.45) * 0.75 + Math.sin(T * 1.45 * 2 + 0.6) * 0.12; st.look = look; st.lean = leanS; st.speed01 = clamp(spd / 16, 0, 1); st.foot = foot; st.twist = lerp(st.twist || 0, s.throttle || 0, 1 - Math.exp(-dt * 16)); st.shift = lerp(st.shift || 0, s.shift || 0, 1 - Math.exp(-dt * 22)); st.brake = lerp(st.brake || 0, s.brake || 0, 1 - Math.exp(-dt * 12)); st.pitch = Math.sin(T * 0.31) * 0.012; if (pose === 'ride') { setMorph('rideL', 1 - Math.max(foot, st.walk) * 0.85); setMorph('rideR', 1 - st.walk * 0.85); }
     if (pose === 'ride' && bike) { if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } P.ride(bike.anchors, st); }
+    else if (s.mount !== undefined && bike) { if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } st.ground = 0; P.mount(bike.anchors, st, s.mount); }
+    else if (s.gait) { st.look = Math.sin(T * 0.21) * 0.14 + Math.sin(T * 0.53) * 0.05; P.walk(st, s.gait); }
     else { st.look = Math.sin(T * 0.21) * 0.16 + Math.sin(T * 0.53) * 0.05; P.stand(st); }
     applyPose();
     // blink, sometimes twice; the eyes flick ahead of the head and settle

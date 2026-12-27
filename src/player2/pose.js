@@ -76,6 +76,41 @@ export function createPoser(THREE, rig) {
       arm(s, V(S.x + g * (0.083 + br * 0.002), S.y - 0.502, S.z - (s === 'L' ? 0.055 : 0.03) + sw * 0.004), V(g * 0.35, 0, 1), handQ(s, fw, pn)); fingers(s, [[0.12, 0.35, 0.2], [0.2, 0.42, 0.22], [0.26, 0.46, 0.25], [0.3, 0.48, 0.28]], 0.02, [0.05, 0.12, 0.1, 0.1]); }
     rest.forEach((_, i) => follow(i));
   }
+  // ---- walking. g: { ph (0..1, left heel lands at 0), a (0 still .. 1 full stride), run, lean, hip (height, group space), side, L/R: { x, y, z (ground point under the ankle, group space), yaw, pitch, air } , look, breath }
+  const ftV = V(), ftP = V(), mix = (x, y, k) => x + (y - x) * k;
+  function walk(st, g) {
+    set.fill(0); const w = g.ph * Math.PI * 2, A = g.a, I = 1 - A, br = st.breath || 0, sw = Math.sin(st.t * 0.37), c1 = Math.cos(w), up = g.up || 0;
+    const hip = V(-0.024 * A * Math.cos(w - 1.9) + I * (0.010 + sw * 0.005) + (g.side || 0), g.hip, R('root').z + 0.01 * A);
+    const yaw = -0.105 * A * c1, roll = 0.038 * A * Math.cos(w - 1.75) + I * 0.022, lk = st.look || 0, tn = g.turn || 0;
+    const qh = eul(-0.03 * A - g.lean * 0.4, yaw, roll), sp = eul(-g.lean + br * 0.008, -yaw * 1.15 + tn * 0.10, -roll * 0.75 - tn * 0.05), hd = eul((st.pitch || 0) - 0.02 * A + (g.nod || 0), lk * (0.5 + 0.5 * I) + tn * 0.34, -tn * 0.03);
+    torso(hip, qh, sp, [0.22, 0.45, 0.72], hd, [0.0, 0.07 + br * 0.006]);
+    for (const s of ['L', 'R']) {
+      const x = s === 'L' ? -1 : 1, F = g[s], an = R('foot.' + s), toeZ = R('toe.' + s).z - an.z, fq = eul(F.pitch, F.yaw, 0), piv = F.pitch < 0 ? toeZ : 0.055; // heel up: he rolls over the ball of the foot; toes up: over the heel
+      ftV.set(0, an.y + SOLE, -piv).applyQuaternion(fq); ftP.set(0, 0, piv).applyAxisAngle(V(0, 1, 0), F.yaw); const tgt = V(F.x + ftP.x + ftV.x, F.y + ftV.y, F.z + ftP.z + ftV.z);
+      leg(s, tgt, V(x * 0.10 - Math.sin(F.yaw) * 0.7, 0.1, -Math.cos(F.yaw)), fq, F.pitch < 0 ? -F.pitch * (F.air ? 0.45 : 0.92) : 0);
+      // arms swing against the legs, from the shoulder first and the elbow a moment later
+      const S = pos(ix['upperarm01.' + s]), sg = s === 'R' ? 1 : -1, al = A * (0.02 + sg * 0.27 * c1) * (1 - 0.35 * up) + I * 0.04, fl = A * (0.20 + 0.14 * Math.max(0, sg * Math.cos(w - 0.35))) + I * 0.10, l1 = limb[s].l1, l2 = limb[s].l2, b2 = al + fl;
+      const wr = V(S.x + x * mix(0.082, 0.070 - 0.02 * Math.max(0, sg * c1), A), S.y - (l1 * Math.cos(al) + l2 * Math.cos(b2)) * 0.985, S.z - (l1 * Math.sin(al) + l2 * Math.sin(b2)) * 0.985);
+      const fw = V(-x * 0.05, -Math.cos(b2 - 0.02), -Math.sin(b2 - 0.02)).normalize(), pn = V(-x, 0, 0.18);
+      arm(s, wr, V(x * 0.30, 0, 1), handQ(s, fw, pn)); fingers(s, [[0.30, 0.56, 0.32], [0.38, 0.62, 0.35], [0.44, 0.66, 0.37], [0.48, 0.68, 0.38]], -0.03, [0.14, 0.24, 0.2, 0.3]);
+    }
+    rest.forEach((_, i) => follow(i));
+  }
+  // ---- off the bike and on again, in the bike's own space. k 0 sitting .. 1 standing on its left. Left foot down, weight over, right leg back across the seat.
+  const OFF = { x: -0.47, z: 0.10 }, ARC = [[0, 0.24, 0.40, 0.10], [0.20, 0.25, 0.42, 0.14], [0.36, 0.34, 0.72, 0.52], [0.50, 0.12, 1.06, 0.92], [0.62, -0.16, 0.98, 0.90], [0.76, -0.34, 0.52, 0.58], [0.88, -0.38, 0.105, 0.14], [1, -0.38, 0.105, 0.10]];
+  const cur = (T, t) => { let i = 0; while (i < T.length - 2 && t > T[i + 1][0]) i++; const a0 = T[Math.max(0, i - 1)], a1 = T[i], a2 = T[i + 1], a3 = T[Math.min(T.length - 1, i + 2)], u = clamp((t - a1[0]) / (a2[0] - a1[0]), 0, 1), o = []; for (let c = 1; c < 4; c++) { const m1 = (a2[c] - a0[c]) / (a2[0] - a0[0] || 1) * (a2[0] - a1[0]), m2 = (a3[c] - a1[c]) / (a3[0] - a1[0] || 1) * (a2[0] - a1[0]); o.push(a1[c] * (2 * u ** 3 - 3 * u * u + 1) + m1 * (u ** 3 - 2 * u * u + u) + a2[c] * (3 * u * u - 2 * u ** 3) + m2 * (u ** 3 - u * u)); } return o; };
+  const smo = (x, p, q) => { x = clamp((x - p) / (q - p), 0, 1); return x * x * (3 - 2 * x); };
+  function mount(an, st, k) {
+    set.fill(0); const an0 = R('foot.R').y + SOLE, gd = st.ground || 0, over = smo(k, 0.12, 0.45), side = smo(k, 0.40, 0.92), up = smo(k, 0.55, 1), swing = Math.sin(Math.PI * smo(k, 0.22, 0.88));
+    const hip = V(mix(an.seat.x, OFF.x, side) - 0.05 * swing * (1 - side), mix(an.seat.y + 0.082, 0.985, over) + gd * up, mix(an.seat.z + 0.052, OFF.z + R('root').z, smo(k, 0.25, 0.95)));
+    const ln = mix(leanA, 0.02, up) + 0.16 * swing, qh = eul(0.16 * (1 - over) - 0.20 * swing, 0.10 * swing, 0.16 * swing), sp = eul(-ln, 0.06 * swing, 0.10 * swing), hd = eul(-0.05 - 0.16 * swing, 0.34 * swing, 0);
+    torso(hip, qh, sp, [0.22, 0.45, 0.72], hd, [-0.10 * (1 - up), 0.03 + 0.04 * up]);
+    const fd = smo(k, 0, 0.14), pl = an.pegL, L0 = V(pl.x - 0.012, pl.y + 0.02 + an0, pl.z + 0.062), L1 = V(-0.55, an0 + gd, 0.10); L0.lerp(L1, fd); L0.y += Math.sin(Math.PI * fd) * 0.05; leg('L', L0, V(-0.25, 0.1, -1), eul(0, 0.16, 0));
+    const c = cur(ARC, k); c[1] += gd * smo(k, 0.5, 0.88); leg('R', V(c[0], c[1], c[2]), V(0.55 * (1 - side) + 0.12, 0.25, -1), eul(-0.62 * swing, -0.12 - 0.3 * swing * (1 - side), 0), 0.25 * swing);
+    for (const s of ['L', 'R']) { const x = s === 'L' ? -1 : 1, let_ = s === 'L' ? smo(k, 0.78, 1) : smo(k, 0.52, 0.86), G = gripWrist(s, an['grip' + s], 0), S = pos(ix['upperarm01.' + s]), dn = V(S.x + x * 0.082, S.y - 0.50, S.z - 0.05), hq = handQ(s, V(-x * 0.05, -1, -0.12).normalize(), V(-x, 0, 0.18));
+      const w = G.w.clone().lerp(dn, let_); w.x += x * 0.06 * Math.sin(Math.PI * let_); arm(s, w, V(x * mix(0.75, 0.3, let_), mix(-0.75, 0, let_), mix(0.35, 1, let_)), G.hq.clone().slerp(hq, let_)); const f = (a, b) => mix(a, b, let_); fingers(s, [[f(0.62, 0.30), f(1.12, 0.56), f(0.62, 0.32)], [f(0.78, 0.38), f(1.22, 0.62), f(0.75, 0.35)], [f(0.86, 0.44), f(1.25, 0.66), f(0.75, 0.37)], [f(0.92, 0.48), f(1.2, 0.68), f(0.7, 0.38)]], 0, [f(0.30, 0.14), f(0.55, 0.24), f(0.6, 0.2), f(0.85, 0.3)]); }
+    rest.forEach((_, i) => follow(i));
+  }
   const STEP = 0.9, grip = {}, XAX = V(1, 0, 0); let leanA = 0.22;
   // where the wrist must be so that the palm sits on the grip
   function gripWrist(s, g, twist = 0) { // twist: the throttle hand rolls the grip back, knuckles up and wrist down
@@ -104,5 +139,5 @@ export function createPoser(THREE, rig) {
            leg(s, tg, V(g * (0.14 + f * 0.25), 0.25, -1), eul(-0.06 * (1 - f) + (s === 'L' ? (st.shift || 0) * 0.26 * (1 - f) : -(st.brake || 0) * 0.15) * (1 - wk) + heel * wk, -g * (0.13 + 0.1 * f), 0)); }
     rest.forEach((_, i) => follow(i));
   }
-  return { N, ix, rest, parent, P, Q, stand, ride, solveLean, get lean() { return leanA; }, limb };
+  return { N, ix, rest, parent, P, Q, stand, walk, mount, OFF, ride, solveLean, get lean() { return leanA; }, limb };
 }

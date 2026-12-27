@@ -1,5 +1,5 @@
 // Route 2, segment D: Mahawong Rd from (-381,-595) north-west to the hotel-lane junction (-457,-724), the hotel
-// lane east to (-348,-754) and the house at James's hotel spot. Surveyed from Street View + satellite:
+// lane east to (-348,-754) and a white house. Surveyed from Street View + satellite:
 // see nan/survey/route2/segD.md. "Real" coordinates = brief formula; south of z -640 everything is sheared
 // east (up to 6.3 m) so the street meets segment C's road end.
 import * as THREE from 'three';
@@ -291,7 +291,7 @@ export function build(W) {
 
   const lane = buildLane(H);
   return {
-    pois: [{ name: 'Sanae Motor', thai: 'เสน่ห์มอเตอร์', x: mwAt(-605, 9, 1).x, z: -605, r: 11 }, { name: 'Hotel lane', thai: 'ซอยที่พัก', x: -452, z: -725, r: 10 }].concat(lane.pois),
+    pois: [{ name: 'Sanae Motor', thai: 'เสน่ห์มอเตอร์', x: mwAt(-605, 9, 1).x, z: -605, r: 11 }].concat(lane.pois),
     bounds: { minX: -482, maxX: -340, minZ: -770, maxZ: -590 },
   };
 }

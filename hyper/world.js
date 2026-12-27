@@ -19,7 +19,7 @@ import { dressPaint } from './carpaint.js';
       float d = 0.0, prev = 0.0, occ0 = 0.0; for ( int i = 0; i < 4; i ++ ) { float D = i == 0 ? 0.25 : i == 1 ? 1.6 : i == 2 ? 5.0 : 11.0; vec2 r = max( D * tanA * 1.8 * k, tx * 2.4 ); float o = 0.0;
         for ( int j = 0; j < 5; j ++ ) o += 1.0 - texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 5, phi + float( i ) ) * r, lo, hi ), q.z - D * kz ) ); o /= 5.0; d += o * ( D - prev ); prev = D; occ0 += o; }
       if ( occ0 < 0.001 ) return 1.0; if ( occ0 > 3.999 ) return 0.0;
-      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 2.1 ); float s = 0.0; for ( int j = 0; j < 14; j ++ ) s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 14, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); return s / 14.0; }
+      vec2 r = max( min( d, 14.0 ) * tanA * k, tx * 2.1 ); float s = 0.0; int n = int( clamp( max( r.x / tx.x, r.y / tx.y ) * 2.6, 14.0, 28.0 ) ); for ( int j = 0; j < 28; j ++ ) { if ( j >= n ) break; s += texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, n, phi ) * r, lo, hi ), q.z - max( r.x / k.x, 0.0 ) * 0.25 * kz ) ); } return s / float( n ); }
     #endif
     ` + a).replace(/float cascadeShadow = getShadow\([\s\S]*?shadowWorldPosition\s*\);/, `float cascadeShadow = 1.0;
           #if defined( SHADOWMAP_TYPE_PCF )
@@ -58,7 +58,7 @@ export async function loadWorld(ctx, env, o) {
   const U = {
     uSky: { value: new C3() }, uSun: { value: new C3() }, uSunW: { value: 0 }, uNight: { value: 0 }, uTime: { value: 0 }, uSpec: { value: 1 }, uPxl: { value: 0.001 },
     uSkyZ: { value: S.lobZ }, uSkyW: { value: S.lobW }, uSkyE: { value: S.lobE }, uSW: { value: new THREE.Vector4() }, uSW5: { value: 0 }, uHole: { value: [0, 1].map((i) => new THREE.Vector4(...(J.holes?.[i] || [1, 0, 1, 0]))) }, uLa: { value: 0 }, uLb: { value: 0 }, uSign: { value: 0 }, uDamp: { value: 0 }, uGLD: { value: null }, uLP: { value: Array.from({ length: 10 }, () => new V3()) }, uLC: { value: Array.from({ length: 10 }, () => new V3()) },
-    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: cutBy([J2, J3, J4]) }, uTurn: { value: 0 },
+    uGL0: { value: null }, uGL1: { value: null }, uGL2: { value: null }, uGL3: { value: null }, uGR: { value: new THREE.Vector4(...J.ground) }, uCut: { value: cutBy([J2, J3, J4]) }, uTurn: { value: 0 }, uHouse: { value: new THREE.Vector4(...(J.walk ? [...J.walk.o, Math.cos(J.walk.a), Math.sin(J.walk.a)] : [0, 0, 1, 0])) }, uWho: { value: new THREE.Vector4(0, 0, 0, -1) }, uIn: { value: new THREE.Vector4(...(J.walk?.inside || [1, 0, 1, 0])) },
   };
 
   /* ---------- textures ---------- */
@@ -91,12 +91,15 @@ export async function loadWorld(ctx, env, o) {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, { uMean: { value: new V3(...(mat.mean || [1, 1, 1])) }, uCon: { value: mat.con ?? 1 } });
       s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-        attribute vec4 tint, aux, b0, b1, b2, b3, b4; varying vec3 vW, vTint, vDay, vLamp; varying vec4 vAux; varying float vVis; uniform float uTime, uSW5, uLa, uLb, uPxl; varying float vWire; uniform vec4 uSW; uniform vec3 uSkyZ, uSkyW, uSkyE, uSun;`)
+        attribute vec4 tint, aux, b0, b1, b2, b3, b4; varying vec3 vW, vTint, vDay, vLamp; varying vec4 vAux; varying float vVis; uniform float uTime, uSW5, uLa, uLb, uPxl; varying float vWire; uniform vec4 uSW, uHouse, uIn; uniform vec3 uSkyZ, uSkyW, uSkyE, uSun;`)
         .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
         vTint = tint.rgb * tint.rgb; vAux = aux; vVis = b0.a;
         vDay = b0.rgb * b0.rgb * 1.5 * (uSkyZ * b3.a + uSkyW * b4.a + uSkyE * max(0.0, 1.0 - b3.a - b4.a)) + (dot(b1 * b1, uSW) + b2.r * b2.r * uSW5) * b2.gba * b2.gba * uSun;
         #ifdef LEAFY
           vDay *= 1.35;
+        #endif
+        #ifdef SHADE
+          { vec2 hq = (modelMatrix * vec4(transformed, 1.0)).xz - uHouse.xy; hq = vec2(uHouse.z * hq.x - uHouse.w * hq.y, uHouse.w * hq.x + uHouse.z * hq.y); float ou = 1.0 - step(uIn.x, hq.x) * step(hq.x, uIn.y) * step(uIn.z, hq.y) * step(hq.y, uIn.w); vec3 v0 = b0.rgb * b0.rgb * 1.5; vDay += ou * 0.20 * exp(-4.0 * dot(v0, vec3(0.333))) * (0.5 * uSkyZ + 0.25 * uSkyW + 0.25 * uSkyE + 0.035 * uSun) * vec3(1.03, 1.02, 0.86); }
         #endif
         vLamp = (b3.rgb * b3.rgb * uLa + b4.rgb * b4.rgb * uLb) * 8.0;
         vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -107,9 +110,17 @@ export async function loadWorld(ctx, env, o) {
       let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS + (kind === 'ground' ? GROUND_PARS : ' varying vec3 vDay, vLamp; varying float vVis;'));
       if (kind === 'ground') f = f.replace('#include <map_fragment>', GROUND_MAP).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <normal_fragment_maps>', GROUND_NORMAL).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + GROUND_LIGHT + LIT);
       else {
-        f = f.replace('#include <map_fragment>', /* glsl */`
+        f = f.replace('#include <clipping_planes_pars_fragment>', /* glsl */`#include <clipping_planes_pars_fragment>
+          #ifdef BREAK
+            float bn(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 4375.85); return mix(mix(h.x, h.y, q.x), mix(h.z, h.w, q.x), q.y); }
+            vec4 brk(sampler2D t, vec2 u) { float a = bn(vW.xz * 0.83) * 0.65 + bn(vW.xz * 2.1 + 7.0) * 0.35, b = bn(vW.xz * 0.61 + 31.0) * 0.6 + bn(vW.xz * 1.7 + 13.0) * 0.4; return mix(mix(texture2D(t, u), texture2D(t, u * 0.71 + vec2(0.37, 0.61)), smoothstep(0.42, 0.58, a)), texture2D(t, u * 1.27 + vec2(0.13, 0.29)), smoothstep(0.52, 0.66, b)); }
+          #endif`).replace('#include <map_fragment>', /* glsl */`
           #ifdef USE_MAP
-            vec4 tx = texture2D(map, vMapUv);
+            #ifdef BREAK
+              vec4 tx = brk(map, vMapUv); { float g1 = bn(vW.xz * 0.19), g2 = bn(vW.xz * 0.47 + 5.0); tx.rgb *= mix(vec3(0.80, 0.78, 0.74), vec3(1.14, 1.10, 1.02), g1 * 0.6 + g2 * 0.4); }
+            #else
+              vec4 tx = texture2D(map, vMapUv);
+            #endif
             #ifdef LEAFY
               diffuseColor.rgb = tx.rgb * vTint; diffuseColor.a = tx.a;
             #else
@@ -133,12 +144,13 @@ export async function loadWorld(ctx, env, o) {
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uSign * clamp(1.0 - vAux.w, 0.0, 1.0);')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * vAux.x * 2.0, 0.04, 1.0);')
           .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n vec3 bkD = max(vDay, 0.0) + uSky * 0.012, bkL = max(vLamp, 0.0); float bkVis = clamp(vVis, 0.0, 1.0); bkL *= mix(0.12, 1.0, clamp(vAux.w, 0.0, 1.0));\n #ifdef USE_ROUGHNESSMAP\n { float mao = mix(1.0, texelRoughness.r, 0.85); bkD *= mao; bkVis *= mao; }\n #endif\n' + LIT);
+        if (m.defines?.BREAK !== undefined) f = f.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)/g, 'brk( normalMap, vNormalMapUv )'));
         if (kind === 'line') f = f.replace('#include <alphatest_fragment>', /* glsl */`{ float wr = dot(texture2D(map, vMapUv * 1.7).rgb, vec3(0.333)) / dot(uMean, vec3(0.333)); float wm = dot(texture2D(map, vW.xz * 0.07).rgb, vec3(0.333)) / dot(uMean, vec3(0.333)); if (wr + (wm - 1.0) * 1.2 < 0.50 + vAux.y * 0.50) discard; }`);
         if (kind === 'leaf') f = f.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(/float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/, 'float dl = dot( geometryNormal, directLight.direction ); float dotNL = saturate( dl ); vec3 irradiance = dotNL * directLight.color; reflectedLight.directDiffuse += saturate( - dl * 0.85 + 0.18 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 0.95, 1.20, 0.34 ) ) * 0.62;'));
       }
       s.fragmentShader = f;
     };
-    m.customProgramCacheKey = () => 'hyper-' + kind + (m.defines?.MACRO ? 'm' : '') + (m.defines?.LOCALENV ? 'l' : '') + (m.defines?.WIRE ? 'w' : '');
+    m.customProgramCacheKey = () => 'hyper-' + kind + (m.defines?.MACRO ? 'm' : '') + (m.defines?.LOCALENV ? 'l' : '') + (m.defines?.WIRE ? 'w' : '') + (m.defines?.SHADE ? 's' : '') + (m.defines?.BREAK ? 'b' : '');
     return m;
   }
 
@@ -189,10 +201,10 @@ export async function loadWorld(ctx, env, o) {
     if (mats[name]) return mats[name];
     const leaf = LEAF(name), d = J.mats[name] || J2?.mats[name] || (name === 'signs3' && { ...J3.mats.signs2, set: 'signs3' }) || (name === 'signs4' && { ...J4.mats.signs2, set: 'signs4' }) || J3?.mats[name] || J4?.mats[name] || { set: name, con: 1, nor: 0.8, rough: 1, metal: 0 }, t = J.tex[d.set] || J2?.tex[d.set] || (d.set === 'signs3' && J3.tex.signs2) || (d.set === 'signs4' && J4.tex.signs2) || J3?.tex[d.set] || J4?.tex[d.set] || {};
     const car = !o.low && (name === 'carpaint' || name === 'carglass'), m = new (car ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
-    m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' }; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
+    m.shadowSide = THREE.DoubleSide; m.name = name; m.defines = { STANDARD: '' }; if (J.alone) m.defines.SHADE = ''; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
     if (d.set) {
       const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'signs4' || d.set === 'chain';
-      if (!signs && !leaf) m.defines.MACRO = '';
+      if (!signs && !leaf) m.defines.MACRO = ''; if (J.alone && /^(mud|grass|soil)/.test(name)) m.defines.BREAK = '';
       if (leaf) m.defines.LEAFY = '';
       loads.push(tex(d.set + '_c', true).then((x) => { m.map = x; m.needsUpdate = true; }));
       if (!signs && !o.low) loads.push(tex(d.set + '_n').then((x) => { m.normalMap = x; m.normalScale.set(d.nor, d.nor); m.needsUpdate = true; }));
@@ -229,8 +241,12 @@ export async function loadWorld(ctx, env, o) {
     }
     const ix = new Uint8Array(e.i * 4); MeshoptDecoder.decodeIndexBuffer(ix, e.i, 4, B.subarray(e.idx[0], e.idx[0] + e.idx[1])); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix.buffer), 1));
     const stand = J2 && pc[0] === J && e.lo[0] < -58 && e.mat !== 'hill' && ['far', 'street', 'ground', 'cars', 'trees'].includes(e.zone);
-    const stand2 = J3 && pc[0] === J2 && e.lo[0] < -190 && (e.zone === 'far' ? old2 : e.zone === 'mwD' && old3) || (J4 && pc[0] === J3 && e.lo[0] < -315 && (e.zone === 'far' ? far4 : e.zone === 'm2B' ? m2b4 : e.mat === 'rope' && wire4)) || (J4 && pc[0] === J4 && e.zone === 'm3C' && ((x, z) => rop(x, z)[0] > 260.5)), owner = pc[0] === J2 ? 2 : 3;
+    const stand2 = J3 && pc[0] === J2 && e.lo[0] < -190 && (e.zone === 'far' ? old2 : e.zone === 'mwD' && old3) || (J4 && pc[0] === J3 && e.lo[0] < -315 && (e.zone === 'far' ? far4 : e.zone === 'm2B' ? m2b4 : e.mat === 'rope' && wire4)) || (J4 && pc[0] === J4 && !LEAF(e.mat) && e.mat !== 'bark' && ((x, z) => rop(x, z)[0] > 258)), owner = pc[0] === J2 ? 2 : 3;
     const cull = stand || stand2 || (parked && e.zone === 'cars') ? (a) => { const p = g.attributes.position.array, out = [], rest = []; for (let i = 0; i < a.length; i += 3) { const v = [0, 1, 2].map((c) => e.lo[c] + (p[a[i] * 4 + c] + p[a[i + 1] * 4 + c] + p[a[i + 2] * 4 + c]) / 3 * e.sc); if (!(stand && old(v[0], v[2], e.zone === 'far' ? 72 : 47)) && !(stand2 && stand2(v[0], v[2])) && !(parked && e.zone === 'cars' && parked.inside(...v))) out.push(a[i], a[i + 1], a[i + 2]); else if (stand2) rest.push(a[i], a[i + 1], a[i + 2]); } part = rest; return new Uint32Array(out); } : null; // the hand-made cars leave their place to the real ones
+    if (J.alone && J.walk && !['plaster', 'wood2', 'bark', 'clay', 'concf', 'brick', 'glass', 'dark'].includes(e.mat) && (e.zone === 'hsg' || e.zone === 'hs' || e.zone === 'veg')) { // no garden inside the house: the slope and its fallen leaves used to run through the stair well
+      const p = g.attributes.position.array, a = g.index.array, out = [], [ox, oz] = J.walk.o, c = Math.cos(J.walk.a), n = Math.sin(J.walk.a), I = J.walk.inside, R = J.walk.ramps[0], soil = e.zone === 'hsg' && e.mat !== 'conc';
+      for (let i = 0; i < a.length; i += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += p[a[i + k] * 4]; y += p[a[i + k] * 4 + 1]; z += p[a[i + k] * 4 + 2]; } x = e.lo[0] + x / 3 * e.sc - ox; y = e.lo[1] + y / 3 * e.sc; z = e.lo[2] + z / 3 * e.sc - oz; const u = c * x - n * z, v = n * x + c * z; if (soil ? u > I[0] + 0.05 && u < I[1] - 0.05 && v > I[2] + 0.05 && v < I[3] - 0.05 : u > R[0] && u < R[1] && v > I[2] && v < R[3] && (e.mat === 'teak' ? y > -0.1 && y < 0.09 : y > -0.16 && y < 0.16)) continue; out.push(a[i], a[i + 1], a[i + 2]); }
+      if (out.length < a.length) { if (!out.length) { g.dispose(); return; } g.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1)); } }
     let rest = null; if (cull) { const k = cull(g.index.array); if (stand2 && part.length) rest = new Uint32Array(part); if (!k.length && !rest) { g.dispose(); return; } g.setIndex(new THREE.BufferAttribute(k, 1)); }
     // positions / uvs are quantised: fold the scale into the mesh matrix and a texture transform
     const m = material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat), mesh = new THREE.Mesh(g, m); mesh.position.set(...e.lo); mesh.scale.setScalar(e.sc);
@@ -238,12 +254,12 @@ export async function loadWorld(ctx, env, o) {
     const src = g.attributes.uv, uv = new Float32Array(e.n2 * 2); for (let i = 0; i < e.n2; i++) { uv[i * 2] = e.ul[0] + src.array[i * 2] * e.us[0]; uv[i * 2 + 1] = e.ul[1] + src.array[i * 2 + 1] * e.us[1]; }
     { const at = new THREE.BufferAttribute(uv, 2); at.onUpload(free); g.setAttribute('uv', at); }
     g.computeBoundingSphere(); g.attributes.position.onUpload(free); g.index.onUpload(free); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.name = e.mat + ':' + e.zone;
-    mesh.castShadow = !['glass', 'crack', 'line', 'tile', 'bulb', 'lampw', 'rope', 'leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'food', 'paper', 'crack', 'brick'].includes(e.mat) && (e.zone !== 'far' || !!e.sh) && !(e.zone === 'veg' && ['leaf_shrub3', 'leaf_calathea', 'leaf_fern', 'leaf_anthurium'].includes(e.mat)) && !(e.zone === 'ground' && e.mat !== 'kerb'); mesh.receiveShadow = true;
+    mesh.castShadow = !['glass', 'crack', 'line', 'tile', 'bulb', 'lampw', 'rope', 'leaf_weed', 'leaf_grass', 'leaf_periwinkle', 'food', 'paper', 'crack', 'brick'].includes(e.mat) && (e.zone !== 'far' || !!e.sh || (J.alone && LEAF(e.mat))) && !(e.zone === 'veg' && ['leaf_shrub3', 'leaf_calathea', 'leaf_fern', 'leaf_anthurium'].includes(e.mat)) && !(e.zone === 'ground' && e.mat !== 'kerb'); mesh.receiveShadow = true;
     if (e.mat === 'crack') mesh.renderOrder = 1; if (e.mat === 'line') mesh.renderOrder = 2; if (e.mat === 'glass') mesh.renderOrder = 5;
     if (LEAF(e.mat) || ['rope', 'crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) { if (e.zone !== 'far' && e.zone !== 'trees') small.push(mesh); }
     if (mesh.castShadow && !o.low && (e.sh || LEAF(e.mat))) { // the shadow map gets a far lighter shape on the same vertices
       const sg = new THREE.BufferGeometry(); for (const k in g.attributes) sg.setAttribute(k, g.attributes[k]); sg.boundingSphere = g.boundingSphere;
-      if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(cull ? cull(new Uint32Array(sx.buffer)) : new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / 6) * 3); }
+      if (e.sh) { const sx = new Uint8Array(e.si * 4); MeshoptDecoder.decodeIndexBuffer(sx, e.si, 4, B.subarray(e.sh[0], e.sh[0] + e.sh[1])); const at = new THREE.BufferAttribute(cull ? cull(new Uint32Array(sx.buffer)) : new Uint32Array(sx.buffer), 1); at.onUpload(free); sg.setIndex(at); } else { sg.setIndex(g.index); sg.setDrawRange(0, Math.floor(e.i / (e.zone === 'far' ? 9 : 6)) * 3); }
       const sm = new THREE.Mesh(sg, m); sm.position.copy(mesh.position); sm.scale.copy(mesh.scale); sm.updateMatrix(); sm.matrixAutoUpdate = false; sm.castShadow = true; sm.layers.set(1); sm.name = mesh.name + ':shadow'; root.add(sm); bag.push(sm); mesh.castShadow = false; mesh.userData.light = true; }
     if (LEAF(e.mat)) crowns.push({ mesh, n: e.i, r: g.boundingSphere.radius * e.sc, c: g.boundingSphere.center.clone().multiplyScalar(e.sc).add(mesh.position) });
     if (rest) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(rest, 1)); h.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(h, m); q.position.copy(mesh.position); q.scale.copy(mesh.scale); q.updateMatrix(); q.matrixAutoUpdate = false; q.name = mesh.name + ':standin'; q.receiveShadow = true; q.userData.owner = owner; q.visible = !LIVE[owner]?.core; root.add(q); bag.push(q); standins.push(q); }
@@ -323,14 +339,15 @@ export async function loadWorld(ctx, env, o) {
   const L = { main: (on) => { scene.fog.near = on ? 9e4 : 8e4; sky.dome.uniforms.uMain.value = on ? 1 : 0; }, key: S.key, keyC: S.keyC, amb: new V3(), hor: S.hor, lp: U.uLP.value, lc: U.uLC.value, wb: S.wb, shad: new V3(), mist: 0, haze: 0, time: 0, halo: 0, punch: 1, ao: 0.5, bloom: 0.2, threshold: 1.5, vignette: 0.2, contrast: 0.46, saturation: 1.13, warmth: 0.5, shadow: env.sunCascades?.shadow };
   // light reaching a point 1 m above the ground, from the baked probes: six directions of irradiance
   const F6 = Array.from({ length: 6 }, () => new V3()), sq = (v, k) => (v / 255) ** 2 * k;
-  function probeAt(x, z, out) { const [P, probe] = PR[pieceAt(x, z)];
+  function probeAt(x, z, out, y) { const [P, probe] = PR[pieceAt(x, z)], lv = P.lv && y < -1.2 ? P.nx * P.nz : 0;
     const fx = clamp((x - P.x0) / P.c - 0.5, 0, P.nx - 1.001), fz = clamp((z - P.z0) / P.c - 0.5, 0, P.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, W = U.uSW.value, w = [W.x, W.y, W.z, W.w, U.uSW5.value]; for (const q of out) q.set(0, 0, 0); let vis = 0;
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const k = (b ? v : 1 - v) * (a ? u : 1 - u), n = ((j + b) * P.nx + i + a) * 6; if (k < 1e-4) continue;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const k = (b ? v : 1 - v) * (a ? u : 1 - u), n = (lv + (j + b) * P.nx + i + a) * 6; if (k < 1e-4) continue;
       for (let f = 0; f < 6; f++) { const o = (n + f) * 20, z_ = sq(probe[o + 4], 1), w_ = sq(probe[o + 5], 1), e_ = Math.max(0, 1 - z_ - w_), t = out[f]; if (f === 2) vis += k * sq(probe[o + 3], 1); let b_ = 0; for (let m = 0; m < 5; m++) b_ += sq(probe[o + 6 + m], 1) * w[m];
         for (let c = 0; c < 3; c++) { const g = c === 0 ? 'x' : c === 1 ? 'y' : 'z'; t[g] += k * (sq(probe[o + c], 1.5) * (S.lobZ[g] * z_ + S.lobW[g] * w_ + S.lobE[g] * e_) + b_ * sq(probe[o + 11 + c], 1) * U.uSun.value[c === 0 ? 'r' : c === 1 ? 'g' : 'b'] + sq(probe[o + 14 + c], 8) * U.uLa.value + sq(probe[o + 17 + c], 8) * U.uLb.value); } } }
+    if (J.alone) { const [a, b, c, s] = U.uHouse.value.toArray(), X = c * (x - a) - s * (z - b), Z = s * (x - a) + c * (z - b), I = U.uIn.value; if (!(X > I.x && X < I.y && Z > I.z && Z < I.w)) for (let f = 0; f < 6; f++) { const t = out[f], g = 0.32 * [0.8, 0.8, 1, 0.45, 0.8, 0.8][f] * Math.exp(-4 * lm(t) / Math.max(lm(S.sky), 1e-4)); t.x += g * (S.sky.x + 0.035 * U.uSun.value.r); t.y += g * (S.sky.y + 0.035 * U.uSun.value.g) * 0.99; t.z += g * (S.sky.z + 0.035 * U.uSun.value.b) * 0.86; } }
     return vis;
   }
-  const lm = (v) => v.x * 0.25 + v.y * 0.6 + v.z * 0.15, foc = new V3(), cp = new V3(), SH = J.sunh || [6.9, 8.8, 12.4, 16, 17.9]; let adapt = 1, ver = -1, preEnv = 1, envSeen = null, fr = 0, wantCap = false, T = 0, capPre = 1, nearT = 0;
+  const lm = (v) => v.x * 0.25 + v.y * 0.6 + v.z * 0.15, foc = new V3(), cp = new V3(), whoL = new V3(), SH = J.sunh || [6.9, 8.8, 12.4, 16, 17.9]; let whoV = 0, adapt = 1, ver = -1, preEnv = 1, envSeen = null, fr = 0, wantCap = false, T = 0, capPre = 1, nearT = 0;
   probeFn = probeAt; if (parked) root.add(parked.group);
   function solveHour() { // everything that only changes with the clock
     ver = S.version; const h = ctx.env.hour, el = S.sunEl; let i = 0; while (i < 3 && h > SH[i + 1]) i++; const f = clamp((h - SH[i]) / (SH[i + 1] - SH[i]), 0, 1), sunUp = clamp((el + 1.5) / 3, 0, 1), w = [0, 0, 0, 0, 0]; w[i] = 1 - f; w[i + 1] += f;
@@ -355,7 +372,8 @@ export async function loadWorld(ctx, env, o) {
       if (sunNow.dot(S.key) < 0.9995) sunNow.copy(S.key); else sunNow.lerp(S.key, 1 - Math.exp(-dT * 1.6)).normalize(); env.sunCascades.position.copy(sunNow); env.sunCascades.updateMatrixWorld(); s.follow.set(b.x, 0, b.z); } if ((fr++ & 7) === 0) nearLamps();
     // the rider and anything else lit by the scene's own lights: ambient from the probes where the camera is looking
     if (performance.now() - tFollow > 700) { tFollow = performance.now(); follow(o.who ? o.who().x : UR.x || at0[0], o.who ? o.who().z : UR.z || at0[1], true); }
-    ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(3.5).add(b); UR.x = foc.x; UR.z = foc.z; if (PX.length && pieceAt(foc.x, foc.z) !== urOn) rideMaps(foc.x, foc.z); const vis = probeAt(foc.x, foc.z, F6), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
+    ctx.camera.getWorldDirection(foc).setY(0).normalize().multiplyScalar(J.alone ? 0.2 : 3.5).add(b); UR.x = foc.x; UR.z = foc.z; if (PX.length && pieceAt(foc.x, foc.z) !== urOn) rideMaps(foc.x, foc.z); const vis = probeAt(foc.x, foc.z, F6, b.y), up = lm(F6[2]), here = up + 0.5 * vis * lm(S.keyC) * Math.max(S.key.y, 0.1), open = lm(S.sky) + 0.5 * lm(S.keyC) * Math.max(S.key.y, 0.1);
+    if (J.alone) { const k = [0.17, 0.17, 0.38, 0.08, 0.17, 0.17]; cp.set(0, 0, 0); for (let i = 0; i < 6; i++) cp.addScaledVector(F6[i], k[i] / 1.14); whoL.lerp(cp, fr < 4 ? 1 : 1 - Math.exp(-dT * 5)); whoV += (vis - whoV) * (fr < 4 ? 1 : 1 - Math.exp(-dT * 5)); U.uWho.value.set(whoL.x, whoL.y, whoL.z, clamp(whoV, 0, 1)); }
     env.hemi.intensity = 1; const eI = scene.environmentIntensity = hi || o.low ? S.pre / preEnv : 1; env.hemi.color.setRGB(Math.max(F6[2].x * 1.05 - S.sky.x * 0.55 * eI, F6[2].x * 0.1), Math.max(F6[2].y * 1.05 - S.sky.y * 0.55 * eI, F6[2].y * 0.1), Math.max(F6[2].z * 1.05 - S.sky.z * 0.55 * eI, F6[2].z * 0.1)); env.hemi.groundColor.setRGB(F6[3].x, F6[3].y, F6[3].z);
     // eyes open up in the shade and close down in the glare, slowly and only part of the way
     const want = clamp(Math.pow(Math.max(here, 1e-4) / Math.max(open, 1e-4), -0.22), 0.86, 1.42); adapt += (want - adapt) * Math.min(1, dT * 1.6 + (fr < 4 ? 1 : 0)); renderer.toneMappingExposure = (1.12 - 0.07 * S.clear) * adapt;
