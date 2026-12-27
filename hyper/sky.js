@@ -88,7 +88,7 @@ export async function createSky(ctx, env, base, low) {
     for (let c = 0; c < 3; c++) { let v = 0; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let e = 0; e < 2; e++) v += F[(((i + a) * nE + y0 + b) * nA + x0 + e) * 4 + c] * (a ? f : 1 - f) * (b ? fy : 1 - fy) * (e ? fx : 1 - fx); o[c] = v; } return o; };
 
   /* ---------- panorama ---------- */
-  const PW = low ? 1536 : 4608, PH = low ? 384 : 1152, TILES = low ? 8 : 144;
+  const PW = low ? 1536 : 4608, PH = low ? 384 : 1152, TILES = low ? 8 : 384;
   const mkRT = () => new THREE.WebGLRenderTarget(PW, PH, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, generateMipmaps: false });
   const rts = [mkRT(), mkRT(), mkRT()]; let front = 0, last = 0, fade = 1, whole = false, tile = TILES, painted = false;
   const PU = { tLut: { value: lutT }, tN3: { value: n3 }, uS: { value: 0 }, uM: { value: 0 }, uSunI: { value: 0 }, uMoonI: { value: 0 }, uCov: { value: 0.2 }, uOv: { value: 0 }, uAc: { value: 0 }, uCi: { value: 0 }, uT: { value: 0 }, uGlow: { value: 0 }, uCloudAmb: { value: 0 }, uSoftC: { value: 0 }, uN: { value: 40 },

@@ -186,7 +186,8 @@ export async function loadBike(ctx, o = {}) {
   const hl = V(...(J.headlight || [0, 0.8495, -0.645]));
 // halogen low beam (about 3000 K, inverse-square): a long flat hot spot plus the wide spill that pools in front of the wheel.
   // No cookie texture: the road material already uses nearly every texture unit a phone allows.
-  const beam = (cd, ang, far, reach, fall = 2) => { const l = new THREE.SpotLight(0xffd3a1, 0, reach, ang, 1, fall); l.castShadow = false; l.visible = false; l.position.copy(toSteer(hl.clone().setZ(hl.z - 0.06))); l.target.position.copy(toSteer(V(0, 0, hl.z - far))); steerG.add(l, l.target); ctx.night.light(l, cd); return l; };
+  const street = o.street; let lamp = null, lampAim = null, lampL = null, lampCd = 0; const lp = new THREE.Vector3(), ld = new THREE.Vector3(); // the street's own paint works out the beam (hyper/world.js): two real spot lights would cost every pixel of the picture
+  const beam = (cd, ang, far, reach, fall = 2) => { const l = new THREE.SpotLight(0xffd3a1, 0, reach, ang, 1, fall); l.castShadow = false; l.visible = false; l.position.copy(toSteer(hl.clone().setZ(hl.z - 0.06))); l.target.position.copy(toSteer(V(0, 0, hl.z - far))); if (street?.head) { steerG.add(l.target); lampAim ||= l.target; if (!lamp) { lamp = new THREE.Object3D(); lamp.position.copy(l.position); steerG.add(lamp); lampL = l; } } else steerG.add(l, l.target); ctx.night.light(l, cd); lampCd ||= cd; return l; };
   beam(98, 0.46, 40, 70, 1.25); beam(110, 0.92, 5, 24);
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 16; i++) r.addColorStop(i / 16, `rgba(255,255,255,${(0.75 * Math.pow(1 - i / 16, 3.6)).toFixed(4)})`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const glow = (color, size, pos, parent) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.setScalar(size); s.position.copy(pos); s.visible = false; parent.add(s); return s; };
@@ -206,7 +207,7 @@ export async function loadBike(ctx, o = {}) {
   /* ---------- a light probe that travels with the bike ----------
      The street is captured from where the bike is, one cube face per frame, then blurred for the materials: seven light frames
      every few metres instead of one heavy one. Until the first is ready the street's own capture (or the sky) is used. */
-  const street = o.street, wantProbe = !!street && !o.low, FACE = [], shown = []; let cubeRT = null, pmrem = null, face = -1, tickP = 0, cap = null, live = -1, first = 0; const store = [null, null], at0 = V(0, 0, 0), eye = V(0, 0, 0);
+  const wantProbe = !!street && !o.low, FACE = [], shown = []; let cubeRT = null, pmrem = null, face = -1, tickP = 0, cap = null, live = -1, first = 0; const store = [null, null], at0 = V(0, 0, 0), eye = V(0, 0, 0);
   const preNow = () => street?.sky?.S?.pre ?? 1, hourNow = () => ctx.env.hour ?? 0;
   function startProbe() {
     if (!cubeRT) {
@@ -234,9 +235,9 @@ export async function loadBike(ctx, o = {}) {
     if (!wantProbe || (ctx.env.quality && ctx.env.quality !== 'high')) return;
     if (face < 0) {
       if (first++ < 3 || fade < 1) return; const c = live < 0 ? null : store[live].cap;
-      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 16 || Math.abs(hourNow() - c.hour) > 0.2 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
+      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 45 || Math.abs(hourNow() - c.hour) > 0.5 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
     }
-    if (tickP++ % 3) return; // one side of the reflection every third frame, so no frame has to carry much extra
+    if (tickP++ % 5) return; // one side of the reflection every third frame, so no frame has to carry much extra
     const rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate;
     if (face < 6) { // bike and rider stay out of their own reflections; hide the meshes only, so the lights (and shader programs) stay put
       shown.length = 0; group.traverse((q) => { if ((q.isMesh || q.isSprite) && q.visible) { shown.push(q); q.visible = false; } }); for (const q of street.small || []) if (q.visible) { shown.push(q); q.visible = false; }
@@ -282,7 +283,7 @@ export async function loadBike(ctx, o = {}) {
     // side stand: folded back along the frame while riding
     stand.quaternion.identity().slerp(qFold, 1 - park);
   }
-  function update(dt, input, bounds) {
+  function update(dt, input, bounds) { if (lamp) { lamp.getWorldPosition(lp); lampAim.getWorldPosition(ld).sub(lp).normalize(); street.head(lp, ld, group.visible ? lampL.intensity / lampCd : 0); }
     dt = Math.min(dt || 0, 0.05); parked = !!(input && input.park);
     if (dt > 0) {
       const n = Math.max(dt > 0.021 ? 2 : 1, Math.ceil(Math.abs(state.speed) * dt / 0.28)); // short steps, so a fast bike never jumps through a wall
