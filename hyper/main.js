@@ -155,10 +155,10 @@ setMode(mode);
 const timer = new THREE.Timer(); timer.connect?.(document);
 let fpsAcc = 0, fpsN = 0, dtS = 1 / 60, lag = 0;
 // even pacing: a 120 Hz screen shows a 50-70 fps game as a mix of 2- and 3-tick frames, which looks jittery. There, draw on every second tick: a steady 60
-let tPrev = 0, tDraw = 0, ticks = [], hz = 0; const free = Q.has('full');
+let tPrev = 0, tDraw = 0, ticks = [], hz = 0; let free = Q.has('full'), jsT = 0, jsN = 0;
 function loop(t) {
   const d = t - tPrev; tPrev = t; if (d > 3 && d < 60) { ticks.push(d); if (ticks.length >= 90) { ticks.sort((a, b) => a - b); hz = 1000 / ticks[6]; ticks = []; } }
-  if (!free && hz > 108 && hz < 132 && t - tDraw < 1500 / hz) return; tDraw = t; frame();
+  if (!free && hz > 108 && hz < 132 && t - tDraw < 1500 / hz) return; tDraw = t; const a = performance.now(); frame(); jsT += performance.now() - a; jsN++;
 }
 function frame() {
   timer.update(); const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
@@ -207,6 +207,16 @@ function frame() {
 }
 { load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(loop);
+// speed test: switches parts of the picture off one at a time and times each, to see what this phone finds heavy
+{ const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = $('speed'); let busy = false; box.onclick = () => { if (!busy) box.style.display = 'none'; };
+  $('testBtn').onclick = async () => { if (busy || !street.test) return; busy = true; setMode(back); const was = free, px = renderer.getPixelRatio(), out = []; free = true; box.style.display = 'block'; const gl = renderer.getContext(), ex = gl.getExtension('WEBGL_debug_renderer_info');
+    const run = async (name, on, off) => { box.textContent = 'Testing, keep still…\n\n' + out.join('\n'); on?.(); await wait(700); jsT = jsN = 0; const t = performance.now(), n0 = jsN; await wait(1700); const T = performance.now() - t, f = jsN - n0; out.push(name.padEnd(17) + String(Math.round(f * 1000 / T)).padStart(4) + ' fps  ' + (jsT / Math.max(1, f)).toFixed(1).padStart(5) + ' ms'); off?.(); };
+    const size = (q) => { renderer.setPixelRatio(q); renderer.setSize(innerWidth, innerHeight, false); }, T = street.test;
+    try { street.perf.auto = false; const lv = street.perf.level; street.perf.level = 0;
+      await run('Everything'); const ri = renderer.info.render, load = ri.calls + ' calls, ' + (ri.triangles / 1e6).toFixed(1) + 'M shapes'; out.load = load; await run('Half size', () => size(px / 2), () => size(px)); await run('No smoothing', () => T.samples(0), () => T.samples(4)); await run('No shadows', () => T.shadows(false), () => T.shadows(true));
+      await run('No leaves', () => T.hide('leaf'), () => T.show()); await run('No cars', () => T.hide('car'), () => T.show()); await run('No details', () => T.hide('fine'), () => T.show()); await run('No side streets', () => T.hide('side'), () => T.show()); await run('No you + bike', () => { bike.group.visible = false; }, () => { bike.group.visible = true; }); await run('Empty', () => T.hide('all'), () => T.show());
+      street.perf.level = lv; } finally { street.perf.auto = !Q.has('full'); T.show(); T.shadows(true); T.samples(4); bike.group.visible = true; size(px); free = was; busy = false; }
+    box.textContent = 'Speed test\n\n' + out.join('\n') + '\n\n' + Math.round(renderer.domElement.width) + ' x ' + renderer.domElement.height + ', screen ' + Math.round(hz) + ' Hz\n' + out.load + '\n' + (ex ? gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : '') + '\n\nTake a screenshot, then tap to close'; }; }
 // how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto starts sharp and steps down once if the frame rate stays low
 { const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), size = (r) => { r = Math.min(r, top); if (Math.abs(renderer.getPixelRatio() - r) > 0.01) { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); } }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), slow = false;
   const set = () => { size(k === 2 ? 1.25 : k === 1 || !slow ? top : 1.35); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; slow = false; kept('px', NAMES[k]); set(); }; set();
