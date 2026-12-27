@@ -132,7 +132,7 @@ export async function loadWorld(ctx, env, o) {
         vLamp = (b3.rgb * b3.rgb * uLa * uBx + b4.rgb * b4.rgb * uLb) * 8.0;
         vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #ifdef WIRE // never thinner than a pixel and a half: widen it and let it fade by the same amount, so far wires turn soft grey and never break up
-          { float px = uPxl * length(cameraPosition - vW), r = 0.011, w = max(r, px * 0.75); transformed += normal * (w - r) / length(modelMatrix[0].xyz); vWire = clamp(r / w * 1.15, 0.0, 1.0); }
+          { float px = uPxl * length(cameraPosition - vW), r = 0.011, w = max(r, px * 1.05); transformed += normal * (w - r) / length(modelMatrix[0].xyz); vWire = clamp(r / w * 1.15, 0.0, 1.0); }
         #endif
         { float w = aux.z * 0.09; float ph = dot(vW.xz, vec2(0.7, 0.9)); vec3 d = vec3(sin(uTime * 1.3 + ph) + 0.4 * sin(uTime * 3.7 + ph * 3.1), 0.25 * sin(uTime * 2.1 + ph * 2.0), cos(uTime * 1.1 + ph * 1.3)) * w; transformed += d / length(modelMatrix[0].xyz); }`);
       let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS + (kind === 'ground' ? GROUND_PARS : ' varying vec3 vDay, vLamp; varying float vVis;'));
@@ -260,7 +260,7 @@ export async function loadWorld(ctx, env, o) {
   let tris = 0; const small = [], crowns = []; const free = function () { this.array = null; }; // the GPU has it: give the memory back
   // a street is two loads: its bones (buildings, road, trees) and its small life (plants, cracks, bulbs), which only counts close by. They come and go as he rides, so the phone never holds the whole town
   const isFine = (e) => (LEAF(e.mat) || ['crack', 'leafstem', 'paper', 'bulb'].includes(e.mat) || e.sc < 5e-6) && e.mat !== 'rope' && e.zone !== 'far' && e.zone !== 'trees';
-  const standins = []; let part = null; // the simple houses that close the view until the next street is there
+  const hills = [], standins = []; let part = null; // the simple houses that close the view until the next street is there
   const LODS = []; // everything with lighter shapes for further away: mesh, its shapes (0 near, 1 from about 14 m, 2 from about 60 m), where it stands
   async function unpack(e, B) { const d = {}, cut = (q) => B.subarray(q[0], q[0] + q[1]), job = []; for (const k in SZ) job.push(MeshoptDecoder.decodeGltfBufferAsync(e.n2, SZ[k][0], cut(e[k]), 'ATTRIBUTES').then((q) => { d[k] = q; }));
     for (const [k, q, n] of [['idx', e.idx, e.i], ['sh', e.sh, e.si], ['l1', e.l1, e.l1?.[2]], ['l2', e.l2, e.l2?.[2]]]) if (q) job.push(MeshoptDecoder.decodeGltfBufferAsync(n, 4, cut(q), 'TRIANGLES').then((x) => { d[k] = new Uint32Array(x.buffer); })); if (e.f) job.push(unpack(e.f, B).then((x) => { d.f = x; })); await Promise.all(job); return d; }
@@ -296,7 +296,7 @@ export async function loadWorld(ctx, env, o) {
     { const rest0 = part; if (cull) for (let i = 0; i < 2; i++) if (far[i]) far[i] = cull(far[i]); part = rest0; }
     // positions / uvs are quantised: fold the scale into the mesh matrix and a texture transform
     const m = material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat), mesh = new THREE.Mesh(g, m); mesh.position.set(...e.lo); mesh.scale.setScalar(e.sc);
-    if (J2 && e.mat === 'hill' && pc[0] === J) { mesh.scale.multiplyScalar(2.9); mesh.position.set(-28 + (e.lo[0] + 28) * 2.9, e.lo[1] * 2.9, -328 + (e.lo[2] + 328) * 2.9); } // the ring of hills stood where the street now runs: same look, further out
+    if (J2 && e.mat === 'hill' && pc[0] === J) { mesh.scale.multiplyScalar(3.6); mesh.position.set((e.lo[0] + 28) * 3.6, e.lo[1] * 3.6, (e.lo[2] + 328) * 3.6); mesh.frustumCulled = false; hills.push([mesh, mesh.position.x, mesh.position.z]); } // the mountains are a backdrop: a ring that stays more than 430 m from the eye wherever you ride, so no road can ever run into them
     const src = g.attributes.uv, uv = new Float32Array(e.n2 * 2); for (let i = 0; i < e.n2; i++) { uv[i * 2] = e.ul[0] + src.array[i * 2] * e.us[0]; uv[i * 2 + 1] = e.ul[1] + src.array[i * 2 + 1] * e.us[1]; }
     { const at = new THREE.BufferAttribute(uv, 2); at.onUpload(free); g.setAttribute('uv', at); }
     g.computeBoundingSphere(); g.attributes.position.onUpload(free); g.index.onUpload(free); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.name = e.mat + ':' + e.zone;
@@ -335,7 +335,7 @@ export async function loadWorld(ctx, env, o) {
     for (const q of V) q.at = K.put(b, q.g, q.m.position.toArray(), q.m.scale.x, q.lists); const fix = (a) => (a ? [a.sub[0].at[a.sub[1]][0], a.n] : null); for (const q of parts) { q.a = fix(q.a); q.l1 = fix(q.l1); q.l2 = fix(q.l2); q.far = fix(q.far); } for (const q of cast) { q.a = fix(q.a); q.w = fix(q.w); } b.parts.push(...parts); b.cast.push(...cast);
     const gone = new Set(made); for (const m of made) m.removeFromParent(); for (const T of [small, standins]) for (let i = T.length; i--;) if (gone.has(T[i])) T.splice(i, 1); for (const T of [LODS, crowns]) for (let i = T.length; i--;) if (gone.has(T[i].mesh)) T.splice(i, 1); return true; }
   const beat = (n) => new Promise((r) => { const t = () => (--n > 0 ? requestAnimationFrame(t) : r()); requestAnimationFrame(t); }); // let the picture draw in between
-  async function bring(L, tier, calm) { const bag = []; let load = 0, tb = 0; const K = packer.begin(); try { const pc = L.pc, want = pc[0].meshes.filter((e) => isFine(e) === (tier === 'fine'));
+  async function bring(L, tier, calm) { const bag = []; let load = 0, tb = 0; const K = packer.begin(); try { const pc = L.pc, want = pc[0].meshes.filter((e) => isFine(e) === (tier === 'fine') && !(J2 && pc[0] === J && e.mat === 'hill'));
     if (!o.low) for (const e of want) if (!single(e)) K.want(paint(e), ORDER[e.mat] || 0, e.n2 + (e.f?.n2 || 0), e.i + (e.l1?.[2] || 0) + (e.l2?.[2] || 0) + (e.si || 0) + (e.f?.i || 0));
     for (let i = 0; i < pc[0].files.length; i++) { const list = want.filter((e) => e.file === i); if (!list.length) continue; const B = new Uint8Array(await bin(pc, pc[0].files[i])), ready = []; let nx = 0; const ahead = calm ? 6 : 10; // unpacked by the background workers, a few pieces ahead
       for (const e of list) { while (ready.length < ahead && nx < list.length) ready.push(unpack(list[nx++], B)); const dec = await ready.shift(); if (calm && (load + e.i > 210000 || performance.now() - tb > 5)) { await beat(1); load = 0; tb = performance.now(); } load += e.i; const made = []; addMesh(pc, e, dec, made); if (o.low || single(e) || !made.length || !pack(K, e, made)) bag.push(...made); } /* as many small pieces per picture as fit in a few milliseconds */ if (!calm) step(); } const merged = K.finish(); for (let i = 0; i < merged.length; i++) { root.add(merged[i]); bag.push(merged[i]); if (calm && i % 5 === 4) await beat(1); } packed++; L[tier] = bag; if (pc[0] === H) hang(bag); for (const q of standins) q.visible = !LIVE[q.userData.owner]?.core;
@@ -350,6 +350,7 @@ export async function loadWorld(ctx, env, o) {
     for (const L of LIVE) for (const t of ['fine', 'core']) if (L[t] && near(L) > REACH[t][1]) drop(L, t);
     for (const t of ['core', 'fine']) for (const L of [...LIVE].sort((a, b) => turn(a) - turn(b))) if (!L[t] && (!SOLO || SOLO.includes(String(LIVE.indexOf(L)))) && near(L) < REACH[t][0]) { await bring(L, t, calm); if (calm) return; } } finally { busy = false; } }
   for (const [K] of pieces) for (const e of K.meshes) material(e.mat === 'paper' && e.zone === 'ikim' ? 'food' : e.mat); // every paint is ready before its street arrives
+  if (J2) for (const e of J.meshes) if (e.mat === 'hill') addMesh(pieces[0], e, await unpack(e, new Uint8Array(await bin(pieces[0], J.files[e.file]))), []); // the mountains first, wherever the ride starts
   total += 6; await follow(at0[0], at0[1], false);
   if (!o.low) setTimeout(async () => { for (const L of LIVE) if (!L.core) for (const f of L.pc[0].files) await fetch(L.pc[1] + f + (L.pc[0].z ? '.z' : '')).then((r) => r.arrayBuffer()).catch(() => null); }, 15000); // fetch the next street quietly, so it is there when he gets to it
 
@@ -377,6 +378,7 @@ export async function loadWorld(ctx, env, o) {
   const gg = new THREE.PlaneGeometry(1400, 1400, HL ? 175 : 60, HL ? 175 : 60); gg.rotateX(-Math.PI / 2); gg.translate(-30, 0, -330); if (HL) { const q = gg.attributes.position; for (let i = 0; i < q.count; i++) { const h = hillAt(q.getX(i), q.getZ(i)); q.setY(i, h - Math.min(0.06, h * 0.5)); } }
   { const n = gg.attributes.position.count, z = () => new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true); for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) gg.setAttribute(k, z()); }
   const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'ground'; ground.renderOrder = 0.9; /* after the houses: what they hide is never worked out */ if (!J.alone) root.add(ground); // the house stands on real, sloping ground of its own
+  let plain0 = null; if (J2 && !J.alone) { const g0 = new THREE.PlaneGeometry(4000, 4000, 24, 24); g0.rotateX(-Math.PI / 2); const n0 = g0.attributes.position.count; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) g0.setAttribute(k, new THREE.BufferAttribute(new Uint8Array(n0 * 4).fill(128), 4, true)); plain0 = new THREE.Mesh(g0, gm); plain0.name = 'ground:plain'; plain0.renderOrder = 0.95; plain0.matrixAutoUpdate = false; plain0.frustumCulled = false; root.add(plain0); } // open land from the edge of the town to the foot of the mountains
   for (const P2 of PX) { const gm2 = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); gm2.name = 'ground2'; patch(gm2, 'ground', {}); const ob2 = gm2.onBeforeCompile; gm2.onBeforeCompile = (s) => { ob2(s); Object.assign(s.uniforms, { tMask: { value: P2.mask }, rC: { value: rC }, rT: { value: rT }, rW: { value: rW }, tS: { value: S1 }, tSn: { value: Sn }, mS: mean('mud') }, P2.u); };
     const [a, b, c, d] = P2.J.ground, fineG = P2.J === J5 && HL, g2 = new THREE.PlaneGeometry(b - a, d - c, fineG ? Math.round(b - a) : 18, fineG ? Math.round(d - c) : 16); g2.rotateX(-Math.PI / 2); g2.translate((a + b) / 2, 0, (c + d) / 2); if (fineG) { const q = g2.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, hillAt(q.getX(i), q.getZ(i))); } const n = g2.attributes.position.count; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) g2.setAttribute(k, new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true)); const q = new THREE.Mesh(g2, gm2); q.receiveShadow = true; q.name = 'ground2'; q.renderOrder = 0.9; root.add(q); }
   await Promise.all(loads);
@@ -437,7 +439,7 @@ export async function loadWorld(ctx, env, o) {
   function nearLamps() { // the lamps that matter from here: for glints on the ground and halos in the air
     ctx.camera.getWorldPosition(cp); const A = lamps.map((l) => { const k = l.g ? U.uLb.value : U.uLa.value; return { l, k, s: k * (l.c.x + l.c.y + l.c.z) / (l.p.distanceToSquared(cp) + 60) }; }).sort((a, b) => b.s - a.s); for (let i = 0; i < 10; i++) { const a = A[i]; if (!a) { U.uLC.value[i].set(0, 0, 0); continue; } U.uLP.value[i].copy(a.l.p); U.uLC.value[i].copy(a.l.c).multiplyScalar(a.k); }
   }
-  function grade() {
+  function grade() { { const p = ctx.camera.position; for (const [m, x, z] of hills) { m.position.x = x + p.x; m.position.z = z + p.z; m.updateMatrix(); } if (plain0) { plain0.position.set(p.x, -0.7, p.z); plain0.updateMatrix(); } }
     if (S.version !== ver || env.sun.intensity !== lastI) { solveHour(); lastI = env.sun.intensity; } const hi = ctx.env.quality === 'high', b = ctx.camera.position;
     if (Math.abs(ctx.env.hour - capHour) > 0.9 || (capFace < 0 && capHour > 0 && capAt() !== capP2)) wantCap = true;
     parked?.update(ctx.camera); if (hi && env.sunCascades) { const s = env.sunCascades.shadow; s.autoUpdate = false; s.needsUpdate = !noShade; // every frame: a shadow that lags the bike by one frame flashes on and off
