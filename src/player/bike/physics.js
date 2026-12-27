@@ -148,7 +148,8 @@ export function createContact(state, p, T) {
     }
     solid = false;
     // --- world bounds ---
-    if (bounds) {
+    if (bounds && bounds.solve) { const n = bounds.solve(state, T.rBody); if (n) absorb(n.x, n.z, true, dt, sIn); }
+    else if (bounds) {
       const m = T.rBody;
       if (state.x < bounds.minX + m) { state.x = bounds.minX + m; absorb(1, 0, true, dt, sIn); }
       else if (state.x > bounds.maxX - m) { state.x = bounds.maxX - m; absorb(-1, 0, true, dt, sIn); }

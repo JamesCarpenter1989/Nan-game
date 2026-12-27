@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { MeshoptSimplifier as Z } from '../vendor/addons/libs/meshopt_simplifier.module.js';
 const NOISE = /* glsl */`float chash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float cnoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(chash(i), chash(i + vec3(1, 0, 0)), f.x), mix(chash(i + vec3(0, 1, 0)), chash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(chash(i + vec3(0, 0, 1)), chash(i + vec3(1, 0, 1)), f.x), mix(chash(i + vec3(0, 1, 1)), chash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
-export async function createCars(base, { probeAt, renderer, bikes = true }) {
-  const [J, buf] = await Promise.all([fetch(base + 'cars.json').then((r) => r.json()), fetch(base + 'cars.bin').then((r) => r.arrayBuffer())]), tl = new THREE.TextureLoader(), group = new THREE.Group(), mats = [], cars = [], M = {}; group.name = 'cars'; await Z.ready; if (!bikes) { J.place = J.place.filter((q) => !q.b); for (const k in J.models) if (!J.place.some((q) => q.k === k)) delete J.models[k]; }
+export async function createCars(base, { probeAt, renderer, bikes = true, extra = [], keep = null }) {
+  const [J, buf] = await Promise.all([fetch(base + 'cars.json').then((r) => r.json()), fetch(base + 'cars.bin').then((r) => r.arrayBuffer())]), tl = new THREE.TextureLoader(), group = new THREE.Group(), mats = [], cars = [], M = {}; group.name = 'cars'; if (keep) J.place = J.place.filter((q) => keep(q.p[0], q.p[2])); J.place.push(...extra); await Z.ready; if (!bikes) { J.place = J.place.filter((q) => !q.b); for (const k in J.models) if (!J.place.some((q) => q.k === k)) delete J.models[k]; }
   const tex = async (n, srgb) => { const t = await tl.loadAsync(base + n); t.flipY = false; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   await Promise.all(Object.entries(J.models).map(async ([k, e]) => {
     const [c, m] = await Promise.all([tex(`car_${k}_c.webp`, true), tex(`car_${k}_m.webp`)]), at = (T, q, n, norm) => new THREE.BufferAttribute(new T(buf, q[0], q[1]), n, norm);
@@ -32,7 +32,7 @@ export async function createCars(base, { probeAt, renderer, bikes = true }) {
             vec3 R = reflect(-geometryViewDir, normal); float ry = inverseTransformDirection(R, viewMatrix).y, so = clamp(mix(gnd, sky, smoothstep(-0.25, 0.25, ry)) * 1.25, 0.0, 1.0); radiance *= so; clearcoatRadiance *= so; }`);
     }; m.customProgramCacheKey = () => 'realcar';
     const lod = new THREE.Group(), mk = (g, layer) => { const x = new THREE.Mesh(g, m); x.position.set(...d.e.lo); x.scale.setScalar(d.e.sc); x.receiveShadow = true; if (layer) { x.layers.set(1); x.castShadow = true; } lod.add(x); return x; }; lod.position.set(...q.p); lod.rotation.y = q.h + Math.PI; if (q.lean) lod.rotation.z = -q.lean; // resting on its side stand
-    { const ax = AXLES[q.k], pads = ax ? ax.map((z) => [z, 0.27, 0.62]) : J.old.some((o) => Math.hypot(o.p[0] - q.p[0], o.p[2] - q.p[2]) < 0.05) ? [] : [[0, 2.3, q.L * 1.12]]; const h = q.h + Math.PI;
+    { const ax = AXLES[q.k], pads = ax ? ax.map((z) => [z, 0.27, 0.62]) : J.old.some((o) => Math.hypot(o.p[0] - q.p[0], o.p[2] - q.p[2]) < 0.05) || extra.includes(q) ? [] : [[0, 2.3, q.L * 1.12]]; const h = q.h + Math.PI;
       for (const [z, w, l] of pads) { const x = new THREE.Mesh(flat, foot); x.scale.set(w, 1, l); x.position.set(q.p[0] + Math.sin(h) * z, q.p[1] + 0.006, q.p[2] + Math.cos(h) * z); x.rotation.y = h; x.renderOrder = 3; x.updateMatrix(); x.matrixAutoUpdate = false; group.add(x); } if (q.b) lod.position.y -= SINK[q.k] || 0.008; }
     const near = mk(d.g), sh = mk(d.sh, 1); near.name = 'car:' + q.k; sh.name = 'car:shadow'; near.userData.light = true; lod.updateMatrixWorld(true); lod.traverse((o) => { o.matrixAutoUpdate = false; }); group.add(lod); mats.push(m); cars.push({ q, d, u, m, near });
   }

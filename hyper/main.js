@@ -40,7 +40,7 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 ]);
 const env = createEnvironment(ctx);
 env.setHour(9);
-const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', dev: Q.has('dev'), low: LOW, progress: (t) => load(t * 0.86) });
+const street = await loadWorld(ctx, env, { base: Q.get('base') || './hyper/assets/', base2: Q.get('base2') || undefined, dev: Q.has('dev'), low: LOW, progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
 const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
