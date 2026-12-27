@@ -199,6 +199,7 @@ function frame() {
   let near = null;
   for (const p of street.pois) if (Math.hypot(p.x - s.x, p.z - s.z) < p.r) near = p;
   if (mode !== 'ride') lastPoi = undefined; else if (near !== lastPoi) { lastPoi = near; if (near) toast(near.thai, near.name); $('place').textContent = near ? near.name : 'Nan · น่าน'; }
+  if (mode === 'ride' && toastT <= 0 && Math.abs(s.speed) < 1.5 && street.coming?.(s.x, s.z)) toast('กำลังโหลดถนน', 'The next street is loading');
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
 
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
