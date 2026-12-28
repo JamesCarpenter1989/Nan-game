@@ -154,15 +154,15 @@ setMode(mode);
 // ---------- loop ----------
 const timer = new THREE.Timer(); timer.connect?.(document);
 let fpsAcc = 0, fpsN = 0, dtS = 1 / 60, lag = 0;
-// even pacing: a 120 Hz screen shows a 50-70 fps game as a mix of 2- and 3-tick frames, which looks jittery. There, draw on every second tick: a steady 60
+// even pacing: these screens hop between 60 and 120 ticks a second on their own, and a game that follows them shows a mix of short and long frames, which looks jittery even at 80 fps. So: a steady 60, whatever the screen is doing (a 90 Hz screen keeps its 90)
 let tPrev = 0, tDraw = 0, ticks = [], hz = 0; let free = Q.has('full'), jsT = 0, jsN = 0;
 const gpu = (() => { const gl = renderer.getContext(), ex = gl.getExtension('EXT_disjoint_timer_query_webgl2'), wait = []; let q = null; return { on: false, t: 0, n: 0, has: !!ex, begin() { if (!ex || wait.length > 6) return; q = gl.createQuery(); gl.beginQuery(ex.TIME_ELAPSED_EXT, q); }, end() { if (q) { gl.endQuery(ex.TIME_ELAPSED_EXT); wait.push(q); q = null; } while (wait.length && gl.getQueryParameter(wait[0], gl.QUERY_RESULT_AVAILABLE)) { const w = wait.shift(); if (!gl.getParameter(ex.GPU_DISJOINT_EXT)) { this.t += gl.getQueryParameter(w, gl.QUERY_RESULT) / 1e6; this.n++; } gl.deleteQuery(w); } } }; })(); // the graphics chip's own stopwatch, where the browser offers it
 function loop(t) {
   const d = t - tPrev; tPrev = t; if (d > 3 && d < 60) { ticks.push(d); if (ticks.length >= 90) { ticks.sort((a, b) => a - b); hz = 1000 / ticks[6]; ticks = []; } }
-  if (!free && hz > 108 && hz < 132 && t - tDraw < 1500 / hz) return; tDraw = t; const a = performance.now(); if (gpu.on) gpu.begin(); frame(); if (gpu.on) gpu.end(); jsT += performance.now() - a; jsN++;
+  if (!free && !(hz > 80 && hz < 100) && t - tDraw < 12.6) return; tDraw = t; const a = performance.now(); if (gpu.on) gpu.begin(); frame(t); if (gpu.on) gpu.end(); jsT += performance.now() - a; jsN++;
 }
-function frame() {
-  timer.update(); const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
+function frame(now) {
+  timer.update(now); /* the screen's own clock, not the moment this code happened to start */ const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
   dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
   if (!clockPaused && (mode === 'ride' || mode === 'walk')) setHour(hour + dt * HOURS_PER_SEC);
   readInput(dt);
@@ -218,10 +218,11 @@ renderer.setAnimationLoop(loop);
       await run('No leaves', () => T.hide('leaf'), () => T.show()); await run('No headlight', () => T.head(false), () => T.head(true)); await run('No ground', () => T.hide('ground'), () => T.show()); await run('No cars', () => T.hide('car'), () => T.show()); await run('No details', () => T.hide('fine'), () => T.show()); await run('No side streets', () => T.hide('side'), () => T.show()); await run('No you + bike', () => { bike.group.visible = false; }, () => { bike.group.visible = true; }); await run('Empty', () => T.hide('all'), () => T.show());
       street.perf.level = lv; } finally { gpu.on = false; street.perf.auto = !Q.has('full'); T.show(); T.shadows(true); T.samples(0, 1); bike.group.visible = true; size(px); free = was; busy = false; }
     box.textContent = 'Speed test\n\n' + out.join('\n') + '\n\n' + Math.round(renderer.domElement.width) + ' x ' + renderer.domElement.height + ', screen ' + Math.round(hz) + ' Hz\n' + out.load + '\n' + (ex ? gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : '') + '\n\nTake a screenshot, then tap to close'; }; }
-// how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto starts sharp and steps down once if the frame rate stays low
-{ const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), size = (r) => { r = Math.min(r, top); if (Math.abs(renderer.getPixelRatio() - r) > 0.01) { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); } }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), slow = false;
-  const set = () => { if (street.aa) street.aa(k === 1 ? 2 : 0); size(k === 2 ? 1.25 : k === 1 || !slow ? top : 1.35); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; slow = false; kept('px', NAMES[k]); set(); }; set();
-  if (street.perf) street.perf.ease = () => { if (k !== 0 || slow) return false; slow = true; set(); return true; }; }
+// how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto gives up a little sharpness whenever the phone falls behind 60 and takes it back when there is room
+{ const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), STEPS = [top, 1.45, 1.32, 1.2, 1.1].filter((v, i) => !i || v < top - 0.05), size = (r) => { if (street.pipe) street.pipe.k = Math.min(1, r / top); }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), at = Math.max(0, Math.min(STEPS.length - 1, +(kept('pxAt') || 1))), rose = -1e9, hold = 12e3, last = 0;
+  const set = () => { if (street.aa) street.aa(k === 1 ? 2 : 0); size(k === 2 ? 1.25 : k === 1 ? top : STEPS[at]); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; at = 0; kept('px', NAMES[k]); set(); }; set();
+  if (street.perf) { street.perf.ease = () => { if (k !== 0 || at >= STEPS.length - 1) return false; const t = performance.now(); if (t - rose < 8000) hold = Math.min(18e4, hold * 2); /* the last step up was too much: wait longer before trying again */ at++; last = t; kept('pxAt', at); set(); return true; };
+    street.perf.rise = () => { const t = performance.now(); if (k !== 0 || !at || t - last < hold) return; at--; rose = last = t; kept('pxAt', at); set(); }; } }
 { const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
 
