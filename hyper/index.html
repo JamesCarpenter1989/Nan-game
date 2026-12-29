@@ -123,8 +123,25 @@
 <div id="toast" class="hud"><div class="th"></div><div class="en"></div></div>
 <section id="wardrobe" class="sheet" aria-label="Wardrobe"><div class="top"><h2>Wardrobe</h2><button id="rideBtn" class="go">Done</button></div><div id="outfits" class="chips"></div></section>
 <div id="err"></div>
-<script>if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw/.test(location.search))) navigator.serviceWorker.register("./hyper/sw.js").catch(() => {});</script>
-<script type="module" src="./hyper/main.js"></script>
+<script>
+{ // the start must never sit at 0 in silence: note what is still being waited for, repair once, then say what is wrong
+  const wait = new Set(), bad = [], f0 = window.fetch, sw = "serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw/.test(location.search)) ? navigator.serviceWorker : null, short = (u) => String(u && u.url || u).split("?")[0].split("/").slice(-2).join("/");
+  window.fetch = (u, o) => { const n = short(u); wait.add(n); return f0(u, o).then((r) => { wait.delete(n); if (!r.ok) bad.push(n + " " + r.status); return r; }, (e) => { wait.delete(n); bad.push(n + " " + e.message); throw e; }); };
+  window.startFailed = () => bad.push("main.js did not load");
+  if (sw) sw.register("./hyper/sw.js", { updateViaCache: "none" }).catch((e) => bad.push("helper " + e.message));
+  const at0 = () => { const p = document.getElementById("pct"); return p && p.textContent === "0"; }, soon = (q) => Promise.race([q, new Promise((r) => setTimeout(r, 4000))]);
+  setTimeout(async () => { if (!at0()) return; let done = true; try { done = sessionStorage.nanFix; sessionStorage.nanFix = 1; } catch (e) {}
+    if (!done) { document.getElementById("what").textContent = "Download stuck, starting again";
+      try { if (sw) await soon(sw.getRegistrations().then((l) => Promise.all(l.filter((r) => location.href.startsWith(r.scope)).map((r) => r.unregister())))); } catch (e) {}
+      try { await soon(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("nan-")).map((n) => caches.delete(n))))); } catch (e) {}
+      if (at0()) location.reload(); return; }
+    let room = ""; try { const q = await soon(navigator.storage.estimate()); room = Math.round(q.usage / 1e6) + " of " + Math.round(q.quota / 1e6) + " MB"; } catch (e) {}
+    const el = document.getElementById("err"), got = performance.getEntriesByType("resource"); if (!at0()) return; el.style.display = "block";
+    el.textContent += "Stuck at 0. Please send a screenshot of this.\nWaiting for: " + ([...wait].slice(0, 8).join(", ") || "nothing") + "\nFailed: " + (bad.slice(0, 5).join(", ") || "nothing") + "\nFiles in: " + got.length + ", last " + (got.length ? short(got[got.length - 1].name) : "none") + "\nStorage: " + room + ", helper " + (sw && sw.controller ? "on" : "off") + ", online " + navigator.onLine + "\n"; const again = setInterval(() => { if (at0()) return; clearInterval(again); if (el.textContent.startsWith("Stuck")) { el.textContent = ""; el.style.display = "none"; } }, 1000);
+  }, 25000);
+}
+</script>
+<script type="module" src="./hyper/main.js" onerror="startFailed()"></script>
 <div id="speed" style="display:none;position:fixed;inset:0;z-index:60;padding:max(9vh,60px) 22px 20px;background:rgba(12,12,16,.55);color:#fff;font:600 15px/1.75 ui-monospace,monospace;white-space:pre-wrap"></div>
 </body>
 </html>
