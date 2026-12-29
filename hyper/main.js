@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { createCtx } from '../src/core/ctx.js';
 import { createControls } from './controls.js';
 
+{ const P = THREE.TextureLoader.prototype, one = P.loadAsync; P.loadAsync = async function (u, f) { for (let i = 0; ; i++) { try { return await one.call(this, u, f); } catch (e) { if (i > 3) throw new Error('Could not download ' + u); await new Promise((r) => setTimeout(r, 500 * (i + 1))); } } }; } // pictures are asked for again too
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem('nan.' + k); localStorage.setItem('nan.' + k, v); } catch (e) { return null; } };
-const showErr = (e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e && e.stack || e) + '\n'; console.error(e); };
+const showErr = (e) => { if ($('pct') && window.startAgain && (!e || e.type === 'error' || /fetch|download|network|import|missing/i.test(e.message || e))) { console.error(e); startAgain(String(e?.message || 'a picture did not load')); return; } const el = $('err'); el.style.display = 'block'; el.textContent += (e && e.stack || e) + '\n'; console.error(e); };
 addEventListener('error', (e) => showErr(e.error || e.message));
 addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
@@ -224,7 +225,7 @@ renderer.setAnimationLoop(loop);
   if (street.perf) { street.perf.ease = () => { if (k !== 0 || at >= STEPS.length - 1) return false; const t = performance.now(); if (t - rose < 8000) hold = Math.min(18e4, hold * 2); /* the last step up was too much: wait longer before trying again */ at++; last = t; kept('pxAt', at); set(); return true; };
     street.perf.rise = () => { const t = performance.now(); if (k !== 0 || !at || t - last < hold) return; at--; rose = last = t; kept('pxAt', at); set(); }; } }
 { const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
-load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
+try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); } catch (e) { /* private window */ } load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
 
 // ---------- the app: its own icon, full screen, and always the newest version ----------
 { let ask = null; const row = $('instRow'); addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; row.hidden = false; }); addEventListener('appinstalled', () => { row.hidden = true; });

@@ -125,12 +125,23 @@
 <div id="err"></div>
 <script>
 { // the start must never sit at 0 in silence: note what is still being waited for, repair once, then say what is wrong
-  const wait = new Set(), bad = [], f0 = window.fetch, sw = "serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw/.test(location.search)) ? navigator.serviceWorker : null, short = (u) => String(u && u.url || u).split("?")[0].split("/").slice(-2).join("/");
-  window.fetch = (u, o) => { const n = short(u); wait.add(n); return f0(u, o).then((r) => { wait.delete(n); if (!r.ok) bad.push(n + " " + r.status); return r; }, (e) => { wait.delete(n); bad.push(n + " " + e.message); throw e; }); };
-  window.startFailed = () => bad.push("main.js did not load");
+  const wait = new Set(), bad = [], f0 = window.fetch.bind(window), sw = "serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw/.test(location.search)) ? navigator.serviceWorker : null, short = (u) => String(u && u.url || u).split("?")[0].split("/").slice(-2).join("/");
+  // every download: at most 8 at once, given up and asked for again when nothing arrives for 15 seconds or the line drops, six tries in all
+  const line = [], sleep = (t) => new Promise((r) => setTimeout(r, t)); let open = 0, heard = performance.now();
+  const once = async (u, o, i) => { const c = new AbortController(); let t = 0; const alive = () => { heard = performance.now(); clearTimeout(t); t = setTimeout(() => c.abort(), 15000); }; alive();
+    try { const r = await f0(u && u.clone ? u.clone() : u, Object.assign({}, o, { signal: c.signal, cache: i < 2 ? "no-cache" : i < 4 ? "reload" : "no-store" })); if (r.status === 429 || r.status >= 500) throw new Error("server says " + r.status); alive(); if (!r.ok || !r.body) return r;
+      const rd = r.body.getReader(), all = []; for (;;) { const q = await rd.read(); if (q.done) break; alive(); all.push(q.value); }
+      return new Response(new Blob(all), { status: 200, headers: { "content-type": r.headers.get("content-type") || "" } }); } finally { clearTimeout(t); } };
+  window.fetch = async (u, o) => { const n = short(u); wait.add(n); if (open >= 8) await new Promise((r) => line.push(r)); else open++;
+    try { for (let i = 0; ; i++) { try { return await once(u, o, i); } catch (e) { bad.push(n + " " + e.message); if (i > 4) throw new Error("Could not download " + n + " (" + e.message + ")"); await sleep([300, 900, 2000, 4000, 6000][i]); } } }
+    finally { wait.delete(n); const q = line.shift(); if (q) q(); else open--; } };
+  // a start that fails on a download begins again by itself, twice; after that it says so and waits for a tap
+  window.startAgain = (why) => { const el = document.getElementById("err"); let k = 9; try { k = +(sessionStorage.nanTry || 0); sessionStorage.nanTry = k + 1; } catch (e) {} if (k < 2) { document.getElementById("what").textContent = "Connection dropped, starting again"; setTimeout(() => location.reload(), 1500); return; }
+    el.style.display = "block"; el.textContent = "The download keeps dropping. Tap here to try again.\n" + why + "\n"; el.onclick = () => { try { sessionStorage.nanTry = 0; } catch (e) {} location.reload(); }; };
+  window.startFailed = () => startAgain("main.js did not load");
   if (sw) sw.register("./hyper/sw.js", { updateViaCache: "none" }).catch((e) => bad.push("helper " + e.message));
   const at0 = () => { const p = document.getElementById("pct"); return p && p.textContent === "0"; }, soon = (q) => Promise.race([q, new Promise((r) => setTimeout(r, 4000))]);
-  setTimeout(async () => { if (!at0()) return; let done = true; try { done = sessionStorage.nanFix; sessionStorage.nanFix = 1; } catch (e) {}
+  const guard = setInterval(async () => { if (!at0()) { clearInterval(guard); return; } if (performance.now() - heard < 25000) return; clearInterval(guard); /* 25 seconds without a single byte */ let done = true; try { done = sessionStorage.nanFix; sessionStorage.nanFix = 1; } catch (e) {}
     if (!done) { document.getElementById("what").textContent = "Download stuck, starting again";
       try { if (sw) await soon(sw.getRegistrations().then((l) => Promise.all(l.filter((r) => location.href.startsWith(r.scope)).map((r) => r.unregister())))); } catch (e) {}
       try { await soon(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("nan-")).map((n) => caches.delete(n))))); } catch (e) {}
