@@ -9545,6 +9545,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 			for ( let face = 0; face < faceCount; face ++ ) {
 
+				if ( shadow.hold === true && face === 1 && ! shadow.full ) continue; // speed test only
 				_wide = shadow.isSunLightShadow === true && face === 1; _slice = _wide && ! shadow.full ? shadow.step : 0;
 
 				const shadowCamera = shadow.getCamera( face );
