@@ -1,0 +1,27 @@
+# Nan: a riding game you can explore in the browser
+
+A hyper-realistic 3D copy of part of Nan, northern Thailand, ridden on a black motorbike. three.js r188 (vendored and patched), plain ES modules, no build step.
+Live: https://jamescarpenter1989.github.io/Nan-game/hyper/ (`?at=house` starts at his house). A push to `main` publishes in 2-3 minutes.
+The build scripts, tests, full-detail pieces and history are in the private repo `nan-game-workshop`. Read its `CLAUDE.md` before changing geometry, shadows or performance.
+
+## This repo is public. Never put in it
+- Anyone's photos, or pictures that contain them; planning notes; where the owner stays or has stayed; real phone numbers; real brand logos; real people.
+- Google Maps or Street View imagery: reference only, never a texture, never saved. Faces are generated, never traced.
+
+## Where things are
+- `hyper/main.js` loop, timing, riding camera, modes (home, ride, walk, viewer), Settings, speed test. `hyper/walk.js` first person on foot. `hyper/controls.js` riding controls.
+- `hyper/world.js` loads the streets, all materials, light for the hour, probes, streaming. `hyper/multi.js` one draw per paint: picks detail, cross-fades, casts shadows. `hyper/pipeline.js` air, bloom, final picture, sharpness.
+- `src/env/sunshadow.js` + `vendor/three.module.js`: sun shadows in one picture of 4 square tiles: near, far A, far B (12 slices, then swap), leaves (two halves, 6 slices). Three places read it: the shader chunk in vendor, `sunSoft` at the top of `hyper/world.js`, and `sh()` in `hyper/pipeline.js`; leaves also read it in `leafPaint`. Change the layout and you must check all four.
+- `src/player2/` rider and bike. `shadowlod.js` makes the lean riding model.
+- `hyper/keep.js`, `hyper/sw.js`: the whole game is stored on the phone; an update fetches only changed files. `hyper/files.json` is made at publish by `tools/files.mjs`.
+- `hyper/assets/`: pieces corner (top level), mw, m2, m3, m4, m5, hs, sA, sB, sC. `seen.bin` lists what can be seen from where and depends on the order of meshes: after any rebuild or split it must be made again (`pvs.py` in the workshop) or things vanish. The site must stay under 1 GB.
+
+## Hard-won rules
+- Bike and camera use the same time step. Do not feed raw frame times to movement, and never halve the frame rate on purpose: both were tried and made riding jerky.
+- Nothing may pop: changes of detail melt over 380 ms.
+- One eased light (`uWho`) lights the rider and bike. No per-frame capture of the street.
+- A still picture proves nothing about flicker or jerk. Test in motion and standing still over 28+ frames.
+- Leaves are the dearest thing on screen. Keep them out of the near shadow tile.
+
+## Before every push to main
+Run the checks in the workshop's `CLAUDE.md` that fit the change, look at real pictures by day and night, and say plainly what was not checked.
