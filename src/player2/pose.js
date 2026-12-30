@@ -96,21 +96,39 @@ export function createPoser(THREE, rig) {
     }
     rest.forEach((_, i) => follow(i));
   }
-  // ---- off the bike and on again, in the bike's own space. k 0 sitting .. 1 standing on its left. Left foot down, weight over, right leg back across the seat.
-  const OFF = { x: -0.47, z: 0.10 }, ARC = [[0, 0.24, 0.40, 0.10], [0.20, 0.25, 0.42, 0.14], [0.36, 0.34, 0.72, 0.52], [0.50, 0.12, 1.06, 0.92], [0.62, -0.16, 0.98, 0.90], [0.76, -0.34, 0.52, 0.58], [0.88, -0.38, 0.105, 0.14], [1, -0.38, 0.105, 0.10]];
-  const cur = (T, t) => { let i = 0; while (i < T.length - 2 && t > T[i + 1][0]) i++; const a0 = T[Math.max(0, i - 1)], a1 = T[i], a2 = T[i + 1], a3 = T[Math.min(T.length - 1, i + 2)], u = clamp((t - a1[0]) / (a2[0] - a1[0]), 0, 1), o = []; for (let c = 1; c < 4; c++) { const m1 = (a2[c] - a0[c]) / (a2[0] - a0[0] || 1) * (a2[0] - a1[0]), m2 = (a3[c] - a1[c]) / (a3[0] - a1[0] || 1) * (a2[0] - a1[0]); o.push(a1[c] * (2 * u ** 3 - 3 * u * u + 1) + m1 * (u ** 3 - 2 * u * u + u) + a2[c] * (3 * u * u - 2 * u ** 3) + m2 * (u ** 3 - u * u)); } return o; };
+  // ---- off the bike, in its own space but upright; played backwards he gets on. t in seconds, 0 sitting with the left foot down .. OFFT standing on its left.
+  // Right foot down, left heel pushes the side stand out, the bike settles on it, weight over the left leg, right leg back and over the seat, hands last.
+  // E: how the ground and the bike lie. gL, gR: height of the ground (against the middle of the bike) at each place a foot stands; up: where he ends; pitch: the bike's slope; dx, dz: moved aside by a wall
+  const OFF = { x: -0.47, z: 0.10 }, OFFT = 3.0, SPOTS = { L: [[-0.36, 0.105], [-0.50, 0.085]], R: [[0.345, 0.11], [-0.345, 0.30], [-0.325, 0.085]] }, SX = V(1, 0, 0);
   const smo = (x, p, q) => { x = clamp((x - p) / (q - p), 0, 1); return x * x * (3 - 2 * x); };
-  function mount(an, st, k) {
-    set.fill(0); const an0 = R('foot.R').y + SOLE, gd = st.ground || 0, over = smo(k, 0.12, 0.45), side = smo(k, 0.40, 0.92), up = smo(k, 0.55, 1), swing = Math.sin(Math.PI * smo(k, 0.22, 0.88));
-    const hip = V(mix(an.seat.x, OFF.x, side) - 0.05 * swing * (1 - side), mix(an.seat.y + 0.082, 0.985, over) + gd * up, mix(an.seat.z + 0.052, OFF.z + R('root').z, smo(k, 0.25, 0.95)));
-    const ln = mix(leanA, 0.02, up) + 0.16 * swing, qh = eul(0.16 * (1 - over) - 0.20 * swing, 0.10 * swing, 0.16 * swing), sp = eul(-ln, 0.06 * swing, 0.10 * swing), hd = eul(-0.05 - 0.16 * swing, 0.34 * swing, 0);
+  const key = (T, t) => { if (t <= T[0][0]) return T[0].slice(1); const n = T.length; if (t >= T[n - 1][0]) return T[n - 1].slice(1); let i = 0; while (t > T[i + 1][0]) i++; const a = T[i], b = T[i + 1], h = b[0] - a[0], u = (t - a[0]) / h, o = []; const sl = (j, c) => { if (j <= 0 || j >= n - 1) return 0; const p = (T[j][c] - T[j - 1][c]) / (T[j][0] - T[j - 1][0]), q = (T[j + 1][c] - T[j][c]) / (T[j + 1][0] - T[j][0]); return p * q <= 0 ? 0 : 2 * p * q / (p + q); }; for (let c = 1; c < a.length; c++) o.push(a[c] * (2 * u ** 3 - 3 * u * u + 1) + sl(i, c) * h * (u ** 3 - 2 * u * u + u) + b[c] * (3 * u * u - 2 * u ** 3) + sl(i + 1, c) * h * (u ** 3 - u * u)); return o; }; // passes every point, never overshoots
+  const A0 = 0.105, // ankle height with the sole flat
+    HIP = [[0, 0, 0.867, 0.432], [0.35, 0.015, 0.862, 0.430], [0.75, 0.0, 0.868, 0.425], [1.05, -0.09, 0.90, 0.40], [1.35, -0.235, 0.955, 0.33], [1.75, -0.335, 0.965, 0.25], [2.15, -0.44, 0.935, 0.20], [2.55, -0.468, 0.972, 0.165], [3.0, -0.47, 0.985, 0.161]],
+    //          forward  side   twist   pelvis: pitch roll yaw   head: pitch yaw
+    TOR = [[0, 0.22, 0, 0, 0.16, 0, 0, -0.03, 0], [0.35, 0.20, 0.03, 0.05, 0.12, 0.02, 0, -0.26, 0.30], [0.75, 0.22, 0.02, 0.07, 0.10, 0.02, 0, -0.34, 0.42], [1.05, 0.34, 0.03, 0.05, -0.05, 0.03, 0.03, -0.22, 0.25], [1.40, 0.50, 0.06, 0.02, -0.30, 0.12, -0.08, -0.16, 0.05], [1.75, 0.52, 0.05, -0.04, -0.34, 0.16, -0.16, -0.20, -0.18], [2.15, 0.30, 0.0, -0.05, -0.12, 0.02, -0.06, -0.24, -0.12], [2.55, 0.09, 0, 0, -0.01, 0, 0, -0.06, 0.02], [3.0, 0.015, 0, 0, 0, 0.022, 0, 0, 0]],
+    //         x y z pitch yaw
+    FL = [[0, -0.36, A0, 0.105, 0, 0.23], [0.18, -0.36, A0, 0.105, -0.10, 0.23], [0.42, -0.275, 0.215, 0.225, -0.22, 0.10], [0.66, -0.315, 0.165, -0.02, 0.12, 0.12], [0.80, -0.38, 0.15, -0.01, 0.10, 0.18], [0.98, -0.50, A0, 0.085, 0, 0.20], [3.0, -0.50, A0, 0.085, 0, 0.18]],
+    FR = [[0, 0.252, 0.435, 0.137, -0.06, -0.13], [0.26, 0.345, A0, 0.110, 0, -0.20], [1.02, 0.345, A0, 0.110, 0, -0.20], [1.18, 0.345, 0.185, 0.175, -0.55, -0.20], [1.38, 0.30, 0.62, 0.62, -0.95, -0.25], [1.58, 0.11, 1.03, 0.99, -1.15, -0.20], [1.74, -0.13, 1.03, 0.97, -1.10, -0.10], [1.92, -0.32, 0.66, 0.74, -0.80, -0.06], [2.14, -0.345, 0.150, 0.36, -0.32, -0.08], [2.24, -0.345, A0, 0.30, 0, -0.10], [2.36, -0.345, A0, 0.30, -0.02, -0.10], [2.62, -0.335, 0.165, 0.16, -0.16, -0.10], [2.82, -0.325, A0, 0.085, 0, -0.10], [3.0, -0.325, A0, 0.085, 0, -0.10]];
+  const slerpQ = new Qt();
+  function off(an, st, t, E) {
+    set.fill(0); const br = st.breath || 0, H = key(HIP, t), B = key(TOR, t), up = smo(t, 2.2, 3.0), I = up;
+    const qh = eul(B[3], B[5], B[4]), sp = eul(-B[0] + br * 0.008, B[2], B[1]), hd = eul(B[6], B[7], 0);
+    const side = smo(t, 0.95, 2.1), sit = 1 - smo(t, 0.95, 1.6), tilt = an.seat0.clone().applyAxisAngle(SX, E.pitch).sub(an.seat0).multiplyScalar(sit);
+    const gy = { L: mix(E.gL[0], E.gL[1], smo(t, 0.45, 0.95)), R: mix(mix(E.gR[0] * smo(t, 0, 0.26), E.gR[1], smo(t, 1.1, 2.0)), E.gR[2], smo(t, 2.4, 2.8)) }, mv = { L: smo(t, 0.6, 0.98), R: smo(t, 1.6, 2.1) };
+    const hip = V(H[0] + tilt.x + E.dx * side, H[1] + tilt.y + E.up * (1 - sit), H[2] + tilt.z + E.dz * side), lf = key(FL, t), so = R('upperleg01.L').clone().sub(R('root')).applyQuaternion(qh).add(hip), mx = lf[0] + E.dx * mv.L - so.x, mz = lf[2] + E.dz * mv.L - so.z, far = (limb.L.g1 + limb.L.g2) * 0.992;
+    hip.y -= Math.max(0, so.y - (lf[1] + gy.L + Math.sqrt(Math.max(0.05, far * far - mx * mx - mz * mz)))) * smo(t, 0.6, 0.98); // where the ground falls away to the left he sinks until his foot is down
     torso(hip, qh, sp, [0.22, 0.45, 0.72], hd, [-0.10 * (1 - up), 0.03 + 0.04 * up]);
-    const fd = smo(k, 0, 0.14), pl = an.pegL, L0 = V(pl.x - 0.012, pl.y + 0.02 + an0, pl.z + 0.062), L1 = V(-0.55, an0 + gd, 0.10); L0.lerp(L1, fd); L0.y += Math.sin(Math.PI * fd) * 0.05; leg('L', L0, V(-0.25, 0.1, -1), eul(0, 0.16, 0));
-    const c = cur(ARC, k); c[1] += gd * smo(k, 0.5, 0.88); leg('R', V(c[0], c[1], c[2]), V(0.55 * (1 - side) + 0.12, 0.25, -1), eul(-0.62 * swing, -0.12 - 0.3 * swing * (1 - side), 0), 0.25 * swing);
-    for (const s of ['L', 'R']) { const x = s === 'L' ? -1 : 1, let_ = s === 'L' ? smo(k, 0.78, 1) : smo(k, 0.52, 0.86), G = gripWrist(s, an['grip' + s], 0), S = pos(ix['upperarm01.' + s]), dn = V(S.x + x * 0.082, S.y - 0.50, S.z - 0.05), hq = handQ(s, V(-x * 0.05, -1, -0.12).normalize(), V(-x, 0, 0.18));
-      const w = G.w.clone().lerp(dn, let_); w.x += x * 0.06 * Math.sin(Math.PI * let_); arm(s, w, V(x * mix(0.75, 0.3, let_), mix(-0.75, 0, let_), mix(0.35, 1, let_)), G.hq.clone().slerp(hq, let_)); const f = (a, b) => mix(a, b, let_); fingers(s, [[f(0.62, 0.30), f(1.12, 0.56), f(0.62, 0.32)], [f(0.78, 0.38), f(1.22, 0.62), f(0.75, 0.35)], [f(0.86, 0.44), f(1.25, 0.66), f(0.75, 0.37)], [f(0.92, 0.48), f(1.2, 0.68), f(0.7, 0.38)]], 0, [f(0.30, 0.14), f(0.55, 0.24), f(0.6, 0.2), f(0.85, 0.3)]); }
+    for (const [s, T, x] of [['L', FL, -1], ['R', FR, 1]]) { const f = key(T, t), fq = eul(f[3], f[4], 0), air = s === 'R' ? smo(t, 1.1, 1.4) * (1 - smo(t, 1.8, 2.1)) : 0; const knee = V(x * mix(0.30, 0.10, up) + 0.15 * air, mix(0.1, -0.5, air), -1); leg(s, V(f[0] + E.dx * mv[s], f[1] + gy[s], f[2] + E.dz * mv[s]), knee, fq, f[3] < -0.2 ? 0.25 * air : 0); }
+    for (const s of ['L', 'R']) { const x = s === 'L' ? -1 : 1, S = pos(ix['upperarm01.' + s]).clone(), G = gripWrist(s, an['grip' + s], 0);
+      // where each hand is: grip, then (right) the tank for balance, then hanging
+      const hang = V(S.x + x * 0.082, S.y - 0.505, S.z - 0.045), hq = handQ(s, V(-x * 0.05, -1, -0.12).normalize(), V(-x, 0, 0.18)), w = G.w.clone(), Qh = G.hq.clone(); let open = 0;
+      if (s === 'R') { const a = smo(t, 1.45, 1.80), c = smo(t, 2.20, 2.75), tank = an.tank.clone(); w.lerp(tank, a); w.y += 0.07 * Math.sin(Math.PI * a); Qh.slerp(handQ('R', V(-0.35, -0.12, -1).normalize(), V(-0.15, -1, 0.1).normalize()), a); w.lerp(hang, c); w.x += 0.05 * Math.sin(Math.PI * c); Qh.slerp(hq, c); open = Math.max(a * 0.85, c); }
+      else { const c = smo(t, 2.25, 2.85); w.lerp(hang, c); w.x -= 0.07 * Math.sin(Math.PI * c); w.z += 0.03 * Math.sin(Math.PI * c); Qh.slerp(hq, c); open = c; }
+      arm(s, w, V(x * mix(0.75, 0.3, I), mix(-0.75, 0, I), mix(0.35, 1, I)), Qh); const f = (a, b) => mix(a, b, open); fingers(s, [[f(0.62, 0.30), f(1.12, 0.56), f(0.62, 0.32)], [f(0.78, 0.38), f(1.22, 0.62), f(0.75, 0.35)], [f(0.86, 0.44), f(1.25, 0.66), f(0.75, 0.37)], [f(0.92, 0.48), f(1.2, 0.68), f(0.7, 0.38)]], 0, [f(0.30, 0.14), f(0.55, 0.24), f(0.6, 0.2), f(0.85, 0.3)]); }
     rest.forEach((_, i) => follow(i));
   }
+  // melt from one pose to another: keep() remembers, meld(k) mixes what is there now with what was kept (k 1 = all new)
+  const KQ = rest.map(() => new Qt()), KP = V(); const keep = (dx = 0, dy = 0, dz = 0, turn = null) => { Q.forEach((q0, i) => { KQ[i].copy(q0); if (turn) KQ[i].premultiply(turn); }); KP.copy(P[0]); if (turn) KP.applyQuaternion(turn); KP.x += dx; KP.y += dy; KP.z += dz; }, meld = (k) => { Q.forEach((q0, i) => q0.copy(slerpQ.slerpQuaternions(KQ[i], q0, k))); P[0].lerpVectors(KP, P[0], k); for (let i = 1; i < N; i++) pos(i); };
   const STEP = 0.9, grip = {}, XAX = V(1, 0, 0); let leanA = 0.22;
   // where the wrist must be so that the palm sits on the grip
   function gripWrist(s, g, twist = 0) { // twist: the throttle hand rolls the grip back, knuckles up and wrist down
@@ -139,5 +157,5 @@ export function createPoser(THREE, rig) {
            leg(s, tg, V(g * (0.14 + f * 0.25), 0.25, -1), eul(-0.06 * (1 - f) + (s === 'L' ? (st.shift || 0) * 0.26 * (1 - f) : -(st.brake || 0) * 0.15) * (1 - wk) + heel * wk, -g * (0.13 + 0.1 * f), 0)); }
     rest.forEach((_, i) => follow(i));
   }
-  return { N, ix, rest, parent, P, Q, stand, walk, mount, OFF, ride, solveLean, get lean() { return leanA; }, limb };
+  return { N, ix, rest, parent, P, Q, stand, walk, off, OFFT, SPOTS, keep, meld, OFF, ride, solveLean, get lean() { return leanA; }, limb };
 }
