@@ -95,8 +95,10 @@ export function createRider(ctx, opt = {}) {
     for (const k of ['gloveL', 'gloveR']) worn.push(add(G[k], mats.glove)); mats.gloveRest = clothMaterial({ c, n, o }, { ...U, ride: { value: 0 }, cloth: { value: 0 } }, G.gloveL.userData.e.mat);
     for (const k of ['restA', 'restB']) { add(G[k], mats.gloveRest, rest).frustumCulled = true; } showGloves();
   }
+  let keepOn = false; const gloved = (on) => { if (keepOn !== on) { keepOn = on; showGloves(); } }; // they stay on while he gets off
+  const HEAD = /^(skin|mouth|lashes|tear|hoop|tee_rib)$/, eyesOnly = (on) => { if (!head) return; for (const m of head.children) if (m.isMesh) m.visible = !on; for (const m of group.children) if (HEAD.test(m.name)) m.visible = !on; }; // seen through his own eyes: all of him but his head
   function showGloves() {
-    const on = pose === 'ride'; for (const m of worn) m.visible = on; rest.visible = !on && !!bike && !!mats.gloveRest; if (!bike) return;
+    const on = pose === 'ride' || keepOn; for (const m of worn) m.visible = on; rest.visible = !on && !!bike && !!mats.gloveRest; if (!bike) return;
     if (rest.parent !== bike.group) bike.group.add(rest); const a = bike.anchors; if (a.gloves) rest.position.copy(a.gloves); else rest.position.copy(seatV.copy(a.seat)).add(new THREE.Vector3(0, 0.0575, 0.22));
   }
 
@@ -129,7 +131,11 @@ export function createRider(ctx, opt = {}) {
     const slow = spd < 0.45 ? 1 : 0; foot = lerp(foot, slow, 1 - Math.exp(-dt * (slow ? 6 : 8)));
     st.t = T; st.breath = Math.sin(T * 1.45) * 0.75 + Math.sin(T * 1.45 * 2 + 0.6) * 0.12; st.look = look; st.lean = leanS; st.speed01 = clamp(spd / 16, 0, 1); st.foot = foot; st.twist = lerp(st.twist || 0, s.throttle || 0, 1 - Math.exp(-dt * 16)); st.shift = lerp(st.shift || 0, s.shift || 0, 1 - Math.exp(-dt * 22)); st.brake = lerp(st.brake || 0, s.brake || 0, 1 - Math.exp(-dt * 12)); st.pitch = Math.sin(T * 0.31) * 0.012; if (pose === 'ride') { setMorph('rideL', 1 - Math.max(foot, st.walk) * 0.85); setMorph('rideR', 1 - st.walk * 0.85); }
     if (pose === 'ride' && bike) { if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } P.ride(bike.anchors, st); }
-    else if (s.mount !== undefined && bike) { if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } st.ground = 0; P.mount(bike.anchors, st, s.mount); }
+    else if (s.off !== undefined && bike) { // getting off, or on: s.off is the time in that movement, s.lie how the ground lies
+      if (dirtyLean) { P.solveLean(bike.anchors); dirtyLean = false; } const t = clamp(s.off, 0, P.OFFT), S = (a, b) => { const x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, r = 1 - S(1.05, 1.9), an = bike.anchorsNow(), first = t < 0.25, last = t > P.OFFT - 0.4; st.ground = 0;
+      if (first) { st.foot = 1; P.ride(bike.anchors, st); P.keep(0, 0, 0, an.tilt); st.foot = foot; } else if (last) { st.look = 0; P.walk(st, s.gait); P.keep(P.OFF.x + s.lie.dx, s.lie.up, P.OFF.z + s.lie.dz); }
+      P.off(an, st, t, s.lie); if (first) P.meld(t / 0.25); else if (last) P.meld(1 - S(P.OFFT - 0.4, P.OFFT));
+      U.ride.value = r; setMorph('ride', r); setMorph('rideL', r * 0.15); setMorph('rideR', r * (1 - 0.85 * S(0, 0.25))); } // the clothes let go of their riding shape while the leg goes over
     else if (s.gait) { st.look = Math.sin(T * 0.21) * 0.14 + Math.sin(T * 0.53) * 0.05; P.walk(st, s.gait); }
     else { st.look = Math.sin(T * 0.21) * 0.16 + Math.sin(T * 0.53) * 0.05; P.stand(st); }
     applyPose();
@@ -141,7 +147,7 @@ export function createRider(ctx, opt = {}) {
   }
   const body = buildBody(); body.catch((e) => console.error('rider2', e)); const gloves = buildGloves().catch((e) => console.warn('rider2 gloves', e));
   const ready = (async () => { await body; await gloves; if (opt.outfit !== null) await setOutfit(want || opt.outfit || OUTFITS[0].id); update(0, {}); group.visible = true; return api; })();
-  const api = { group, outfits: OUTFITS.map((o) => ({ ...o })), setOutfit, setPose, attachTo, update, ready, mats, eyes, parkedGloves: rest, get poser() { return P; }, get bones() { return bones; }, get outfit() { return cur?.id; } };
+  const api = { gloved, eyesOnly, group, outfits: OUTFITS.map((o) => ({ ...o })), setOutfit, setPose, attachTo, update, ready, mats, eyes, parkedGloves: rest, get poser() { return P; }, get bones() { return bones; }, get outfit() { return cur?.id; } };
   return api;
 }
 export const loadRider = (ctx, opt) => createRider(ctx, opt).ready;
