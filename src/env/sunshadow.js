@@ -83,7 +83,10 @@ class SunLightShadow extends LightShadow {
 		 */
 		this.isSunLightShadow = true;
 		this.splitDistance = 0;
-		this.held = - 1; // index of a cascade to leave as it was drawn last time
+		// Nan: the wide cascade is never drawn in one go (that made every 13th picture twice as heavy). It is built up over `slices` pictures in a spare
+		// tile of the atlas while the finished one is still shown, then the two change places. `step` says which slice is due.
+		this.slices = 12; this.step = 0; this.slot = 1; this.full = true; this.grow = 1.14;
+		this._nextMatrix = new Matrix4(); this._nextData = new Vector4();
 		// Nan: each cascade's texel grid is pinned to a world point near the viewer, so it turns about that point when the sun moves
 		// (about the far-off origin the whole grid would slide). The pin follows in whole texels: moving it never shifts the grid.
 		this.follow = new Vector3();
@@ -101,7 +104,7 @@ class SunLightShadow extends LightShadow {
 		this._cascadeData = [];
 
 		this._viewportCount = _cascadeCount;
-		this._frameExtents.set( 2, 1 );
+		this._frameExtents.set( 3, 1 );
 
 		for ( let i = 0; i < _cascadeCount; i ++ ) {
 
@@ -153,6 +156,14 @@ class SunLightShadow extends LightShadow {
 
 	}
 
+	// Nan: a slice has been drawn; after the last one the new picture takes over
+	sliced() {
+
+		if ( this.full === false && ++ this.step < this.slices ) return;
+		this.step = 0; this.full = false; this.slot = 3 - this.slot; this._matrices[ 1 ].copy( this._nextMatrix ); this._cascadeData[ 1 ].copy( this._nextData );
+
+	}
+
 	/**
 	 * Update the matrices for the cascade cameras and shadows, used internally
 	 * by the renderer.
@@ -169,9 +180,10 @@ class SunLightShadow extends LightShadow {
 		const insetX = Math.min( 0.25, ( Math.ceil( this.radius ) + 1 ) / this.mapSize.x );
 		const insetY = Math.min( 0.25, ( Math.ceil( this.radius ) + 1 ) / this.mapSize.y );
 
+		const spare = 3 - this.slot;
 		for ( let i = 0; i < _cascadeCount; i ++ ) {
 
-			this._viewports[ i ].set( i + insetX, insetY, 1 - 2 * insetX, 1 - 2 * insetY );
+			this._viewports[ i ].set( ( i === 1 ? spare : i ) + insetX, insetY, 1 - 2 * insetX, 1 - 2 * insetY );
 
 		}
 
@@ -254,13 +266,13 @@ class SunLightShadow extends LightShadow {
 
 			// each cascade covers the fade band of the previous one so both can be sampled while blending
 
-			if ( i === this.held ) continue; // still showing the last drawn one
+			if ( i === 1 && this.step > 0 && this.full === false ) continue; // this one is still being built
 
 			const cascadeNear = i === 0 ? splits[ 0 ] : this._cascadeData[ i - 1 ].z;
 			const cascadeFar = splits[ i + 1 ];
 			const fadeStart = cascadeFar - _cascadeFade * ( cascadeFar - splits[ i ] );
 
-			this._cascadeData[ i ].set( i === 0 ? - 1e10 : cascadeNear, cascadeFar, fadeStart, 0 );
+			( i === 1 ? this._nextData : this._cascadeData[ i ] ).set( i === 0 ? - 1e10 : cascadeNear, cascadeFar, fadeStart, i === 1 ? spare : 0 );
 
 			// bounding sphere of the cascade slice for a rotation-stable projection
 
@@ -289,7 +301,7 @@ class SunLightShadow extends LightShadow {
 
 			}
 
-			let radius = Math.sqrt( radiusSq );
+			let radius = Math.sqrt( radiusSq ) * ( i === 1 ? this.grow : 1 ); // a margin, because it is looked at for a moment after it was aimed
 
 			// snap to the texel grid to avoid shimmering when the view camera moves
 
@@ -335,7 +347,7 @@ class SunLightShadow extends LightShadow {
 			cascadeCamera.updateProjectionMatrix();
 			cascadeCamera.updateMatrixWorld();
 
-			this._updateMatrix( cascadeCamera, this._matrices[ i ], this._frustums[ i ], this._viewports[ i ] );
+			this._updateMatrix( cascadeCamera, i === 1 ? this._nextMatrix : this._matrices[ i ], this._frustums[ i ], this._viewports[ i ] );
 
 		}
 

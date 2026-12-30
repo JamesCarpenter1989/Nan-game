@@ -154,17 +154,21 @@ setMode(mode);
 
 // ---------- loop ----------
 const timer = new THREE.Timer(); timer.connect?.(document);
-let fpsAcc = 0, fpsN = 0, dtS = 1 / 60, lag = 0;
+const camAim = new THREE.Vector3(), camGap = new THREE.Vector3(), camMove = new THREE.Vector3(); let headAim = 0; let fpsAcc = 0, fpsN = 0, dtS = 1 / 60, lag = 0;
 // even pacing: these screens hop between 60 and 120 ticks a second on their own, and a game that follows them shows a mix of short and long frames, which looks jittery even at 80 fps. So: a steady 60, whatever the screen is doing (a 90 Hz screen keeps its 90)
-let tPrev = 0, tDraw = 0, ticks = [], hz = 0; let free = Q.has('full'), jsT = 0, jsN = 0;
+// how long one tick of the screen is right now, how many ticks each picture stays up (1 at 60 or 90 Hz, 2 at 120), and whether he keeps up with that. When he cannot, even at a lower sharpness, one tick more for every picture: steady 40 looks smoother than 60 with every fourth one missed
+let tPrev = 0, tDraw = 0, ticks = [], hz = 0, tick = 1000 / 60, slow = 0, late = 0, drawn = 0, goodFor = 0, wait40 = 6; const due = () => { let n = Math.max(1, Math.ceil(10.6 / tick)); if (slow && (n + 1) * tick < 26) n++; return n; };
+function pace(gap) { drawn++; if (gap > (due() + 0.6) * tick) late++; if (drawn < 120) return; const miss = late / drawn; drawn = late = 0; if (!slow) { if (miss > 0.14 && street.perf?.floor) { if (++goodFor > 2) { slow = 1; goodFor = 0; } } else goodFor = 0; } else if (miss < 0.03) { if (++goodFor > wait40) { slow = 0; goodFor = 0; wait40 = Math.min(60, wait40 * 2); } } else goodFor = 0; if (street.perf) street.perf.aim = 1000 / (due() * tick); }
+let free = Q.has('full'), jsT = 0, jsN = 0;
 const gpu = (() => { const gl = renderer.getContext(), ex = gl.getExtension('EXT_disjoint_timer_query_webgl2'), wait = []; let q = null; return { on: false, t: 0, n: 0, has: !!ex, begin() { if (!ex || wait.length > 6) return; q = gl.createQuery(); gl.beginQuery(ex.TIME_ELAPSED_EXT, q); }, end() { if (q) { gl.endQuery(ex.TIME_ELAPSED_EXT); wait.push(q); q = null; } while (wait.length && gl.getQueryParameter(wait[0], gl.QUERY_RESULT_AVAILABLE)) { const w = wait.shift(); if (!gl.getParameter(ex.GPU_DISJOINT_EXT)) { this.t += gl.getQueryParameter(w, gl.QUERY_RESULT) / 1e6; this.n++; } gl.deleteQuery(w); } } }; })(); // the graphics chip's own stopwatch, where the browser offers it
+const recent = []; let ri = 0;
 function loop(t) {
   const d = t - tPrev; tPrev = t; if (d > 3 && d < 60) { ticks.push(d); if (ticks.length >= 90) { ticks.sort((a, b) => a - b); hz = 1000 / ticks[6]; ticks = []; } }
-  if (!free && !(hz > 80 && hz < 100) && t - tDraw < 12.6) return; tDraw = t; const a = performance.now(); if (gpu.on) gpu.begin(); frame(t); if (gpu.on) gpu.end(); jsT += performance.now() - a; jsN++;
+  if (d > 3 && d < 40) { recent[ri++ % 24] = d; if (ri % 12 === 0) { const q = recent.slice(0, Math.min(ri, 24)).sort((a, b) => a - b); tick = q[q.length >> 2]; } } const n = free ? 0 : due(); if (n && t - tDraw < (n - 0.4) * tick) return; const gap = t - tDraw; if (n && gap < 200) pace(gap); tDraw = t; const a = performance.now(); if (gpu.on) gpu.begin(); frame(t); if (gpu.on) gpu.end(); jsT += performance.now() - a; jsN++;
 }
 function frame(now) {
-  timer.update(now); /* the screen's own clock, not the moment this code happened to start */ const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one frame is late; the difference is paid back over the next few
-  dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
+  timer.update(now); // the screen's own clock, counted in whole ticks of the screen: what moves then moves by exactly as much as the time each picture is up. (It used to be averaged over several pictures, so the street sped up and slowed down a little whenever one came late.)
+  let raw = timer.getDelta(); const nt = Math.round(raw * 1000 / tick); if (now !== undefined && nt > 0 && nt < 8 && Math.abs(raw * 1000 - nt * tick) < 3) raw = nt * tick / 1000; const dt = Math.max(0, Math.min(0.1, raw));
   if (!clockPaused && (mode === 'ride' || mode === 'walk')) setHour(hour + dt * HOURS_PER_SEC);
   readInput(dt);
   const s = bike.state;
@@ -181,10 +185,11 @@ function frame(now) {
     const c = CAMS[camI]; if (glide > 0) { glide = Math.max(0, glide - dt / 1.8); camera.fov = 58 - (58 - SPOT.fov) * glide * glide; camera.updateProjectionMatrix(); }
     // camera heading lags the bike for a smooth swing into turns
     let dh = s.heading - camHeading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    camHeading += dh * Math.min(1, dt * 3.2);
+    { const was = headAim; let turn = s.heading - was; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); if (Math.abs(turn) > 0.5) turn = 0; headAim = s.heading; const E = Math.exp(-dt * 3.2), G = dt > 1e-4 ? (1 - E) / (dt * 3.2) : 1; camHeading = s.heading - ((dh - turn) * E + turn * G); }
     const gy = bike.group.position.y;   // the chase camera rides the terrain with the bike
     tmp.set(s.x + Math.sin(camHeading) * c.d, 0, s.z + Math.cos(camHeading) * c.d); tmp.y = c.h + Math.max(gy, ctx.heightAt(tmp.x, tmp.z));
-    camPos.lerp(tmp, camPos.lengthSq() ? 1 - Math.exp(-dt * (glide > 0 ? 2.2 : 6 + Math.abs(s.speed) * 0.35)) : 1);   // keeps up when you do
+    { // it follows on a spring; worked out exactly for a target that moves evenly, so the bike keeps its place in the picture whatever the picture rate does
+      const K = glide > 0 ? 2.2 : 6 + Math.abs(s.speed) * 0.35, E = Math.exp(-dt * K), G = dt * K > 1e-4 ? (1 - E) / (dt * K) : 1; if (!camPos.lengthSq() || camAim.distanceToSquared(tmp) > 400) camPos.copy(tmp); else { camGap.subVectors(camAim, camPos).multiplyScalar(E); camGap.addScaledVector(camMove.subVectors(tmp, camAim), G); camPos.subVectors(tmp, camGap); } camAim.copy(tmp); }
     camLook.set(s.x - Math.sin(s.heading) * 2.5, c.look + gy, s.z - Math.cos(s.heading) * 2.5);
     camera.position.copy(camPos); camera.lookAt(camLook);
   } else if (mode === 'walk') walk.view(camera, dt);
@@ -220,10 +225,10 @@ renderer.setAnimationLoop(loop);
       street.perf.level = lv; } finally { gpu.on = false; street.perf.auto = !Q.has('full'); T.show(); T.shadows(true); T.samples(0, 1); bike.group.visible = true; size(px); free = was; busy = false; }
     box.textContent = 'Speed test\n\n' + out.join('\n') + '\n\n' + Math.round(renderer.domElement.width) + ' x ' + renderer.domElement.height + ', screen ' + Math.round(hz) + ' Hz\n' + out.load + '\n' + (ex ? gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : '') + '\n\nTake a screenshot, then tap to close'; }; }
 // how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto gives up a little sharpness whenever the phone falls behind 60 and takes it back when there is room
-{ const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), STEPS = [top, 1.45, 1.32, 1.2, 1.1].filter((v, i) => !i || v < top - 0.05), size = (r) => { if (street.pipe) street.pipe.k = Math.min(1, r / top); }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), at = Math.max(0, Math.min(STEPS.length - 1, +(kept('pxAt') || 1))), rose = -1e9, hold = 12e3, last = 0;
+{ const top = Math.min(devicePixelRatio, mobile ? 1.6 : 2), STEPS = [top, 1.45, 1.32, 1.2, 1.1, 1.0].filter((v, i) => !i || v < top - 0.05), size = (r) => { if (street.pipe) street.pipe.k = Math.min(1, r / top); }, NAMES = ['Auto', 'Sharp', 'Smooth']; let k = Math.max(0, NAMES.indexOf(kept('px'))), at = Math.max(0, Math.min(STEPS.length - 1, +(kept('pxAt') || 1))), rose = -1e9, hold = 12e3, last = 0;
   const set = () => { if (street.aa) street.aa(k === 1 ? 2 : 0); size(k === 2 ? 1.25 : k === 1 ? top : STEPS[at]); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; at = 0; kept('px', NAMES[k]); set(); }; set();
-  if (street.perf) { street.perf.ease = () => { if (k !== 0 || at >= STEPS.length - 1) return false; const t = performance.now(); if (t - rose < 8000) hold = Math.min(18e4, hold * 2); /* the last step up was too much: wait longer before trying again */ at++; last = t; kept('pxAt', at); set(); return true; };
-    street.perf.rise = () => { const t = performance.now(); if (k !== 0 || !at || t - last < hold) return; at--; rose = last = t; kept('pxAt', at); set(); }; } }
+  if (street.perf) { street.perf.ease = () => { street.perf.floor = k !== 0 || at >= STEPS.length - 1; if (street.perf.floor) return false; const t = performance.now(); if (t - rose < 8000) hold = Math.min(18e4, hold * 2); /* the last step up was too much: wait longer before trying again */ at++; last = t; kept('pxAt', at); set(); return true; };
+    street.perf.rise = () => { const t = performance.now(); if (k !== 0 || !at || t - last < hold) return; at--; street.perf.floor = false; rose = last = t; kept('pxAt', at); set(); }; } }
 { const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + (p.level ? '\nsaver ' + p.level : '') : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); } catch (e) { /* private window */ } load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
 

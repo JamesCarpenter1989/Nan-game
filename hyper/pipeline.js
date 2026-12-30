@@ -20,7 +20,7 @@ const AIR = /* glsl */`
 precision highp sampler2DShadow; precision highp sampler3D;` + DEPTH + /* glsl */`
 uniform mat4 uInv, uSM[2]; uniform vec4 uSC[2]; uniform sampler2DShadow tShadow; uniform sampler3D tN3; uniform vec3 uCam, uFwd, uKey, uKeyC, uAmb, uHor[8], uLP[${NL}], uLC[${NL}]; uniform float uMist, uHaze, uTime, uShOn, uG;
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (12.56637 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
-float sh(vec3 p, float vd) { if (uShOn < 0.5) return 1.0; int i = vd < uSC[0].y ? 0 : 1; if (vd > uSC[1].y) return 1.0; vec4 q = uSM[i] * vec4(p, 1.0); if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0; return texture(tShadow, vec3(q.xy, q.z)); }
+float sh(vec3 p, float vd) { if (uShOn < 0.5) return 1.0; int i = vd < uSC[0].y ? 0 : 1; if (vd > uSC[1].y) return 1.0; vec4 q = uSM[i] * vec4(p, 1.0); float t0 = uSC[i].w / 3.0; if (q.x < t0 || q.y < 0.0 || q.x > t0 + 0.3333 || q.y > 1.0 || q.z > 1.0) return 1.0; return texture(tShadow, vec3(q.xy, q.z)); }
 float mden(vec3 p) { float n = texture(tN3, vec3(p.x + uTime * 0.35, p.y * 2.6, p.z + uTime * 0.12) / 74.0).r, m = texture(tN3, vec3(p.x + uTime * 0.6, p.y * 3.0, p.z) / 23.0).r; float w = clamp(0.35 + 1.25 * n * n + 0.4 * (m - 0.5), 0.0, 2.0); return w * (exp(-max(p.y, 0.0) / 3.2) * 0.75 + exp(-max(p.y, 0.0) / 14.0) * 0.42); }
 void main() {
   vec4 w4 = uInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(w4.xyz / w4.w - uCam); float raw = texture2D(tDepth, vUv).x, cs = dot(rd, uFwd), z = vz(vUv), t = z / cs; bool sky = raw > 0.99999; if (sky) t = 1500.0;

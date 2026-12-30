@@ -2818,8 +2818,8 @@ function WebGLBindingStates( gl, attributes ) {
 								size / programAttribute.locationSize,
 								type,
 								normalized,
-								size * bytesPerElement,
-								( size / programAttribute.locationSize ) * i * bytesPerElement,
+								geometryAttribute.strideBytes || size * bytesPerElement,
+								( geometryAttribute.offsetBytes || 0 ) + ( size / programAttribute.locationSize ) * i * bytesPerElement,
 								integer
 							);
 
@@ -9281,7 +9281,7 @@ const _projScreenMatrix = /*@__PURE__*/ new Matrix4();
 const _lightPositionWorld = /*@__PURE__*/ new Vector3();
 const _lookTarget = /*@__PURE__*/ new Vector3();
 
-let _wide = false; // Nan: drawing the wide far part of the sun's shadow
+let _slice = 0, _wide = false; // Nan: drawing the wide far part of the sun's shadow
 
 function WebGLShadowMap( renderer, objects, capabilities ) {
 
@@ -9545,9 +9545,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 			for ( let face = 0; face < faceCount; face ++ ) {
 
-				if ( shadow.held === face ) continue; // Nan: this part of the shadow picture is still good, keep it
-
-				_wide = shadow.isSunLightShadow === true && face === 1;
+				_wide = shadow.isSunLightShadow === true && face === 1; _slice = _wide && ! shadow.full ? shadow.step : 0;
 
 				const shadowCamera = shadow.getCamera( face );
 
@@ -9594,13 +9592,15 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 						renderer.setRenderTarget( shadow.map );
 
-						if ( shadow.held === 1 ) { // Nan: wipe only the part that is drawn again
+						if ( shadow.isSunLightShadow !== true ) renderer.clear();
 
-							_viewport.set( 0, 0, _viewportSize.x, _viewportSize.y ); _state.scissor( _viewport ); _state.setScissorTest( true );
-							renderer.clear();
-							_state.setScissorTest( false );
+					}
 
-						} else renderer.clear();
+					if ( shadow.isSunLightShadow === true && ( face === 0 || shadow.step === 0 || shadow.full ) ) { // Nan: wipe only the tile that is started afresh
+
+						_viewport.set( ( face === 0 ? 0 : 3 - shadow.slot ) * _viewportSize.x, 0, _viewportSize.x, _viewportSize.y ); _state.scissor( _viewport ); _state.setScissorTest( true );
+						renderer.clear();
+						_state.setScissorTest( false );
 
 					}
 
@@ -9619,9 +9619,11 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 				_frustum = shadow.getFrustum( face );
 
-				renderObject( scene, camera, shadowCamera, light, layers, this.type );
+				renderObject( scene, camera, shadowCamera, light, layers, this.type ); if ( _wide ) shadow.sliced();
 
 			}
+
+			_wide = false;
 
 			// do blur pass for VSM
 
@@ -9789,7 +9791,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		if ( visible && ( object.isMesh || object.isLine || object.isPoints ) ) {
 
-			if ( ( object.castShadow && ! ( _wide && object.userData.nearShadow ) || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) ) {
+			if ( ( object.castShadow && ! ( _wide && ( object.userData.nearShadow || ( object.multi === undefined && object.isMesh && _slice > 0 ) ) ) || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) ) {
 
 				object.modelViewMatrix.multiplyMatrices( shadowCamera.matrixWorldInverse, object.matrixWorld );
 
@@ -17608,6 +17610,8 @@ class WebGLRenderer {
 			}
 
 			if ( object.multi !== undefined ) { // Nan: many ranges of one set of buffers (hyper/multi.js)
+
+				if ( object.multi.fade !== undefined && material === object.material ) program.getUniforms().setValue( _gl, 'uFa', object.multi.fade ); // how far each piece has faded in or out
 
 				if ( extensions.get( 'WEBGL_multi_draw' ) ) renderer.renderMultiDraw( object.multi.s, object.multi.c, object.multi.n );
 				else for ( let i = 0; i < object.multi.n; i ++ ) renderer.render( object.multi.s[ i ] / 4, object.multi.c[ i ] );
