@@ -18172,7 +18172,7 @@ class WebGLRenderer {
 
 		function projectObject( object, camera, groupOrder, sortObjects ) {
 
-			if ( object.visible === false ) return;
+			if ( object.visible === false || object.shadowOnly === true ) return; // shadowOnly: casts its shadow, is not drawn
 
 			const visible = object.layers.test( camera.layers );
 

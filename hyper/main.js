@@ -120,7 +120,7 @@ markOutfit(curOutfit);
 const standSpot = new THREE.Vector3();
 const walk = (await import('./walk.js')).createWalk({ ctx, street, keys, rider, bike, scene, onRide: () => setMode('ride') }); walk.onBike(() => walk.on());
 function setMode(m) {
-  if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
+  if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; if (m === 'ride') camPos.copy(camera.position); /* the riding view carries on from here */ else camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
   if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
   if (m === 'viewer') {
     rider.setPose('stand');
@@ -131,12 +131,12 @@ function setMode(m) {
     rider.group.position.copy(standSpot); rider.group.rotation.set(0, s.heading + 0.4, 0);
     orb.yaw = s.heading + 0.4 + Math.PI; orb.dist = 5.6; if (soundOn) bike.sound?.stand?.();
   } else if (m === 'walk') { // on foot; the bike waits on its stand
-    if (from === 'ride') walk.off(); else { const s = bike.state; walk.start(s.x - Math.cos(s.heading) * 0.9, s.z + Math.sin(s.heading) * 0.9, s.heading); } camera.fov = innerWidth > innerHeight ? 50 : 66; camera.near = 0.05; camera.updateProjectionMatrix(); if (soundOn) bike.sound?.stand?.();
+    if (from === 'ride') walk.off(); else { const s = bike.state; walk.start(s.x - Math.cos(s.heading) * 0.9, s.z + Math.sin(s.heading) * 0.9, s.heading); } camera.near = 0.05; camera.updateProjectionMatrix(); if (soundOn) bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
     if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour, true); }
     if (m === 'ride' && from === 'home') { glide = 1; camPos.set(...SPOT.eye); camHeading = bike.state.heading; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch (e) { /* fine */ } }
-    if (m === 'ride' && from !== 'home') { camera.fov = 58; camera.updateProjectionMatrix(); }
+    if (m === 'ride' && from !== 'home' && from !== 'walk') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
   if (m === 'viewer') { camera.fov = 32; /* a portrait lens: a wide one up close swells the nose */ camera.updateProjectionMatrix(); }
   if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); own(); // full detail only where you can see it
@@ -183,6 +183,7 @@ function frame(now) {
     const f = wide ? 36 : SPOT.fov; if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   } else if (mode === 'ride') {
     const c = CAMS[camI]; if (glide > 0) { glide = Math.max(0, glide - dt / 1.8); camera.fov = 58 - (58 - SPOT.fov) * glide * glide; camera.updateProjectionMatrix(); }
+    else if (camera.fov > 58) { camera.fov = Math.max(58, 57.9 + (camera.fov - 57.9) * Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
     // camera heading lags the bike for a smooth swing into turns
     let dh = s.heading - camHeading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     { const was = headAim; let turn = s.heading - was; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); if (Math.abs(turn) > 0.5) turn = 0; headAim = s.heading; const E = Math.exp(-dt * 3.2), G = dt > 1e-4 ? (1 - E) / (dt * 3.2) : 1; camHeading = s.heading - ((dh - turn) * E + turn * G); }

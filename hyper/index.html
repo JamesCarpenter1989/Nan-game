@@ -90,8 +90,8 @@
   #walk { position:fixed; inset:0; z-index:4; display:none; touch-action:none; } body.walking #walk { display:block; } body.walking #ctl, body.walking .hint, body.walking #camBtn { display:none !important; } body.viewer #walk, body.sheeted #walk { display:none; }
   #walk .ring { position:absolute; left:calc(var(--m) + 74px); top:calc(100% - var(--b) - 120px); width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2.5px solid rgba(255,250,240,.55); box-shadow:0 0 3px rgba(18,14,10,.5),inset 0 0 3px rgba(18,14,10,.5); pointer-events:none; opacity:.75; } #walk .ring.held { opacity:1; }
   #walk .ring i { position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; background:rgba(255,250,240,.9); box-shadow:0 1px 4px rgba(18,14,10,.5); }
-  #eyeBtn { position:absolute; right:calc(var(--m) + 8px); top:calc(var(--t, 60px) + 76px); width:52px; height:52px; padding:10px; border:0; background:none; color:#fffaf0; opacity:.7; filter:drop-shadow(0 0 2px rgba(18,14,10,.6)); } #eyeBtn svg { width:100%; height:100%; } #eyeBtn.sel { opacity:1; color:#ffc873; }
-  #onBike { position:absolute; right:calc(var(--m) + 8px); bottom:calc(var(--b) + 40px); display:none; } #onBike.on { display:block; }
+  #walk #seeRing { left:auto; right:calc(var(--m) + 74px); margin:-60px -60px 0 0; } #walk #seeRing.held { margin:-60px 0 0 -60px; }
+  #onBike { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--b) + 206px); display:none; } #onBike.on { display:block; }
   [hidden] { display:none !important; } #home .links.two { margin-top:2px; } #home .links.two .link { font-size:19px; }
 </style>
 <script type="importmap">
@@ -120,6 +120,8 @@
 <section id="setSheet" class="sheet" aria-label="Settings"><div class="top"><h2>Settings</h2><button class="go shut">Done</button></div>
   <div class="row"><span>Sound</span><button id="muteBtn" class="chip">On</button></div>
   <div class="row"><span>Picture</span><button id="pxBtn" class="chip">Auto</button></div>
+  <div class="row"><span>Look stick, on foot</span><button id="lookBtn" class="chip">Normal</button></div>
+  <div class="row"><span>Head movement, on foot</span><button id="nodBtn" class="chip">On</button></div>
   <div class="row"><span>Speed test (25 seconds)</span><button id="testBtn" class="chip">Start</button></div>
   <div class="row"><span>Show frame rate</span><button id="fpsBtn" class="chip">Off</button></div>
   <div class="row" id="keepRow" hidden><span>Nan on this phone<small id="keepNote"></small></span><button id="keepBtn" class="chip">Remove</button></div>
