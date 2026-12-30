@@ -85,12 +85,15 @@ class SunLightShadow extends LightShadow {
 		this.splitDistance = 0;
 		// Nan: the wide cascade is never drawn in one go (that made every 13th picture twice as heavy). It is built up over `slices` pictures in a spare
 		// tile of the atlas while the finished one is still shown, then the two change places. `step` says which slice is due.
-		this.slices = 12; this.step = 0; this.slot = 1; this.full = true; this.grow = 1.14;
+		this.slices = 12; this.step = 0; this.slot = 1; this._full = true; this.grow = 1.14;
+		// Nan: leaves have a small picture of their own round the viewer. Drawn afresh every frame into the crisp near one, they filled it dozens of times over and cost
+		// more than everything else together. It too is built up a slice at a time (two half tiles that change places) and reaches a few metres further, because it is looked at for a moment after it was aimed.
+		this.leafSlices = 6; this.leafStep = 0; this.leafSlot = 1; this.leafFull = true; this.leafReach = 4.5; this._nextLeaf = new Matrix4(); this._nextLeafData = new Vector4();
 		this._nextMatrix = new Matrix4(); this._nextData = new Vector4();
 		// Nan: each cascade's texel grid is pinned to a world point near the viewer, so it turns about that point when the sun moves
 		// (about the far-off origin the whole grid would slide). The pin follows in whole texels: moving it never shifts the grid.
 		this.follow = new Vector3();
-		this._pins = [ new Vector3(), new Vector3() ];
+		this._pins = [ new Vector3(), new Vector3(), new Vector3() ];
 
 		this.mapSize.set( 1024, 1024 );
 
@@ -103,10 +106,10 @@ class SunLightShadow extends LightShadow {
 
 		this._cascadeData = [];
 
-		this._viewportCount = _cascadeCount;
-		this._frameExtents.set( 3, 1 );
+		this._viewportCount = _cascadeCount + 1;
+		this._frameExtents.set( 4, 1 );
 
-		for ( let i = 0; i < _cascadeCount; i ++ ) {
+		for ( let i = 0; i < _cascadeCount + 1; i ++ ) {
 
 			this._cameras.push( new OrthographicCamera() );
 			this._matrices.push( new Matrix4() );
@@ -115,7 +118,7 @@ class SunLightShadow extends LightShadow {
 
 		}
 
-		while ( this._viewports.length < _cascadeCount ) this._viewports.push( new Vector4() );
+		while ( this._viewports.length < _cascadeCount + 1 ) this._viewports.push( new Vector4() );
 
 	}
 
@@ -156,6 +159,16 @@ class SunLightShadow extends LightShadow {
 
 	}
 
+	get full() { return this._full; }
+	set full( v ) { this._full = v; if ( v ) this.leafFull = true; }
+
+	slicedLeaves() {
+
+		if ( this.leafFull === false && ++ this.leafStep < this.leafSlices ) return;
+		this.leafStep = 0; this.leafFull = false; this.leafSlot = 1 - this.leafSlot; this._matrices[ 2 ].copy( this._nextLeaf ); this._cascadeData[ 2 ].copy( this._nextLeafData );
+
+	}
+
 	// Nan: a slice has been drawn; after the last one the new picture takes over
 	sliced() {
 
@@ -186,6 +199,8 @@ class SunLightShadow extends LightShadow {
 			this._viewports[ i ].set( ( i === 1 ? spare : i ) + insetX, insetY, 1 - 2 * insetX, 1 - 2 * insetY );
 
 		}
+
+		{ const x = 3 + 0.5 * ( 1 - this.leafSlot ); this._viewports[ 2 ].set( x + insetX, insetY, 0.5 - 2 * insetX, 0.5 - 2 * insetY ); }
 
 		const resolutionX = this.mapSize.x * ( 1 - 2 * insetX );
 		const resolutionY = this.mapSize.y * ( 1 - 2 * insetY );
@@ -262,7 +277,9 @@ class SunLightShadow extends LightShadow {
 
 		const shadowNear = camera.near;
 
-		for ( let i = 0; i < _cascadeCount; i ++ ) {
+		for ( let k = 0; k <= _cascadeCount; k ++ ) {
+
+			const leaves = k === 2, i = leaves ? 0 : k; if ( leaves && this.leafStep > 0 && this.leafFull === false ) continue;
 
 			// each cascade covers the fade band of the previous one so both can be sampled while blending
 
@@ -272,7 +289,7 @@ class SunLightShadow extends LightShadow {
 			const cascadeFar = splits[ i + 1 ];
 			const fadeStart = cascadeFar - _cascadeFade * ( cascadeFar - splits[ i ] );
 
-			( i === 1 ? this._nextData : this._cascadeData[ i ] ).set( i === 0 ? - 1e10 : cascadeNear, cascadeFar, fadeStart, i === 1 ? spare : 0 );
+			if ( leaves ) { const v = this._viewports[ 2 ]; this._nextLeafData.set( v.x / 4, v.y, ( v.x + v.z ) / 4, v.y + v.w ); } else ( i === 1 ? this._nextData : this._cascadeData[ i ] ).set( i === 0 ? - 1e10 : cascadeNear, cascadeFar, fadeStart, i === 1 ? spare : 0 );
 
 			// bounding sphere of the cascade slice for a rotation-stable projection
 
@@ -301,17 +318,17 @@ class SunLightShadow extends LightShadow {
 
 			}
 
-			let radius = Math.sqrt( radiusSq ) * ( i === 1 ? this.grow : 1 ); // a margin, because it is looked at for a moment after it was aimed
+			let radius = Math.sqrt( radiusSq ) * ( i === 1 ? this.grow : 1 ) + ( leaves ? this.leafReach : 0 ); // a margin, because it is looked at for a moment after it was aimed
 
 			// snap to the texel grid to avoid shimmering when the view camera moves
 
 			if ( resolution > 1 ) {
 
 				// pad by half a texel so snapping cannot clip a frustum corner
-				radius /= 1 - 1 / resolution;
-				const texelSizeX = 2 * radius / resolutionX;
-				const texelSizeY = 2 * radius / resolutionY;
-				const pin = this._pins[ i ];
+				radius /= 1 - 1 / ( leaves ? resolution / 2 : resolution );
+				const texelSizeX = 2 * radius / ( leaves ? resolutionX / 2 : resolutionX );
+				const texelSizeY = 2 * radius / ( leaves ? resolutionY / 2 : resolutionY );
+				const pin = this._pins[ k ];
 				_anchor.copy( pin ).applyMatrix4( _worldToLight );
 				if ( pin.distanceToSquared( this.follow ) > 36 ) {
 
@@ -333,7 +350,7 @@ class SunLightShadow extends LightShadow {
 			_center.z = globalMaxZ + shadowNear;
 			_center.applyMatrix4( _lightOrientationMatrix );
 
-			const cascadeCamera = this._cameras[ i ];
+			const cascadeCamera = this._cameras[ k ];
 			cascadeCamera.position.copy( _center );
 			cascadeCamera.quaternion.setFromRotationMatrix( _lightOrientationMatrix );
 			cascadeCamera.left = - radius;
@@ -347,7 +364,7 @@ class SunLightShadow extends LightShadow {
 			cascadeCamera.updateProjectionMatrix();
 			cascadeCamera.updateMatrixWorld();
 
-			this._updateMatrix( cascadeCamera, i === 1 ? this._nextMatrix : this._matrices[ i ], this._frustums[ i ], this._viewports[ i ] );
+			this._updateMatrix( cascadeCamera, leaves ? this._nextLeaf : i === 1 ? this._nextMatrix : this._matrices[ i ], this._frustums[ k ], this._viewports[ k ] );
 
 		}
 
