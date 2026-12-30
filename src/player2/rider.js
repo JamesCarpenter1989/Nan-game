@@ -78,7 +78,7 @@ export function createRider(ctx, opt = {}) {
     const [rig, H, fc, fn, fo, ir, sc] = await Promise.all([fetch(base + 'rig.json' + VER).then((r) => r.json()), pack('head'), tex('face_c', true), tex('face_n'), tex('face_o'), tex('iris', true), tex('sclera', true)]);
     buildSkeleton(rig); mats.skin = skinMaterial({ c: fc, n: fn, o: fo }, { eye: rig.eyeL });
     add(H.skin, mats.skin); const mo = add(H.mouth, plainMaterial({ color: 0x43201c, roughness: 0.6, side: THREE.DoubleSide })); mo.castShadow = false;
-    const em = eyeMaterial(ir, sc); for (const k of ['eyeL', 'eyeR']) { const m = new THREE.Mesh(H[k], em); m.position.set(...rig[k]).sub(P.rest[P.ix.head]); m.receiveShadow = true; head.add(m); eyes.push(m); }
+    const em = eyeMaterial(ir, sc); for (const k of ['eyeL', 'eyeR']) { const m = new THREE.Mesh(H[k], em); m.name = k; m.position.set(...rig[k]).sub(P.rest[P.ix.head]); m.receiveShadow = true; head.add(m); eyes.push(m); }
     const la = add(H.lashes, plainMaterial({ color: 0x080504, roughness: 1, envMapIntensity: 0.12, side: THREE.DoubleSide })); la.castShadow = false;
     const te = add(H.tear, new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.14, transparent: true, opacity: 0.35, depthWrite: false })); te.castShadow = false; te.receiveShadow = true; te.renderOrder = 3;
     add(H.hoop, plainMaterial({ color: 0xd9d9dc, metalness: 1, roughness: 0.2 })).castShadow = false;

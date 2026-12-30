@@ -26,11 +26,22 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide }) {
     { const s = bike.state, c = Math.cos(s.heading), n = Math.sin(s.heading), dx = p.x - s.x, dz = p.z - s.z; if (Math.abs(p.y - ctx.heightAt(s.x, s.z)) < 1) { const q = [c * dx - n * dz, n * dx + c * dz], a = q[0], b = q[1]; out(q, -0.10, 0.10, -0.62, 0.95); if (q[0] !== a || q[1] !== b) { p.x = s.x + c * q[0] + n * q[1]; p.z = s.z - n * q[0] + c * q[1]; } } } // his own bike
     street.bounds.solve ? street.bounds.solve(p, 0.6) : (p.x = clamp(p.x, street.bounds.minX, street.bounds.maxX), p.z = clamp(p.z, street.bounds.minZ, street.bounds.maxZ)); }
   // ---------- thumbs ----------
-  const pad = document.createElement('div'); pad.id = 'walk'; pad.innerHTML = '<div class="ring" id="goRing"><i></i></div><button id="onBike" class="go">Get on</button>'; document.body.append(pad);
-  const on = pad.querySelector('#onBike'), stick = (ring, out) => { let t = null; const dot = ring.firstChild, size = 52; return { get id() { return t?.id; },
+  const pad = document.createElement('div'); pad.id = 'walk'; pad.innerHTML = '<svg class="dial" id="goRing" viewBox="-80 -80 160 160" width="160" height="160"></svg><button id="onBike" class="go">Get on</button>'; document.body.append(pad);
+  // the dial, as James chose it: the steering fan bent into a circle, his two footprints stepping inside it
+  const C = '#fffaf0', A = '#ffb54a', dialE = pad.querySelector('#goRing'), svg = (p, t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  const ticks = Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12, l = i % 6 ? 10 : 16, s = Math.sin(a), c = -Math.cos(a), d = `M${((62 - l / 2) * s).toFixed(1)} ${((62 - l / 2) * c).toFixed(1)}L${((62 + l / 2) * s).toFixed(1)} ${((62 + l / 2) * c).toFixed(1)}`, g = svg(dialE, 'g', { fill: 'none', 'stroke-linecap': 'round', stroke: C }); svg(g, 'path', { d, stroke: '#120e0a', 'stroke-opacity': 0.3, 'stroke-width': 7.6 }); svg(g, 'path', { d, 'stroke-width': 4.6 }); return { g, a, rest: i % 6 ? 0.45 : 0.95, on: null }; });
+  const shoe = (m) => { const g = svg(dialE, 'g', { fill: C, stroke: '#120e0a', 'stroke-opacity': 0.35, 'stroke-width': 2.6, 'paint-order': 'stroke' }), q = svg(g, 'g', { transform: `scale(${m * 1.25} 1.25)` }); svg(q, 'path', { d: 'M-7.5 -13C-7.5 -24 8 -25 8.5 -13C9 -5 6 -2 5.5 3H-4.5C-5 -3 -7.5 -6 -7.5 -13Z' }); svg(q, 'path', { d: 'M-4.5 8H5.5C6.5 18 -5 18 -4.5 8Z' }); return g; }, shoes = [shoe(-1), shoe(1)]; let dialK = 0, dialX = 0, dialY = 0, lit = null;
+  function drawDial(dt) {
+    const [x, y, q] = dead(mv, 0.10), g = 1 - Math.exp(-dt * 14), a = Math.atan2(x, -y); dialK += (Math.min(1, p.v / 1.3) - dialK) * g; dialX += (x * q - dialX) * g; dialY += (y * q - dialY) * g;
+    for (const t of ticks) { const d = Math.abs(wrap(t.a - a)), on = q > 0 && d < 0.30 + 0.42 * q, s = on ? 'on' : q ? 'dim' : 'rest'; if (t.on === s) continue; t.on = s; t.g.setAttribute('stroke', on ? A : C); t.g.style.opacity = on ? 1 : q ? 0.4 : t.rest; }
+    const go = q > 0; if (lit !== go) { lit = go; for (const s of shoes) s.setAttribute('fill', go ? A : C); }
+    const turn = dialX * 52, step = Math.sin(p.bob * Math.PI * 2) * 9 * dialK, back = dialY > 0 ? -1 : 1; // feet step in time with his real stride; walking backwards the toes still point ahead
+    for (let i = 0; i < 2; i++) { const tr = `translate(${(dialX * 9).toFixed(1)} ${(dialY * 9).toFixed(1)}) rotate(${turn.toFixed(1)}) translate(${i ? 13 : -13} ${(4 + (i ? step : -step) * back).toFixed(1)}) rotate(${i ? 6 : -6})`; if (shoes[i]._t !== tr) shoes[i].setAttribute('transform', shoes[i]._t = tr); }
+  }
+  const on = pad.querySelector('#onBike'), stick = (ring, out) => { let t = null; const size = 52; return { get id() { return t?.id; },
     down(e) { t = { id: e.pointerId, x: e.clientX, y: e.clientY }; ring.style.left = e.clientX + 'px'; ring.style.top = e.clientY + 'px'; ring.style.right = 'auto'; ring.classList.add('held'); },
-    move(e) { const dx = e.clientX - t.x, dy = e.clientY - t.y, d = Math.hypot(dx, dy), k = Math.min(1, d / size) / (d || 1); out.x = dx * k; out.y = dy * k; dot.style.transform = `translate(${out.x * 40}px,${out.y * 40}px)`; if (d > size * 1.5) { const q = (d - size * 1.5) / d; t.x += dx * q; t.y += dy * q; } }, // a thumb that wanders off drags the stick's middle along, so it always answers at once
-    up() { t = null; out.x = out.y = 0; dot.style.transform = ''; ring.classList.remove('held'); ring.style.left = ring.style.top = ring.style.right = ''; } }; };
+    move(e) { const dx = e.clientX - t.x, dy = e.clientY - t.y, d = Math.hypot(dx, dy), k = Math.min(1, d / size) / (d || 1); out.x = dx * k; out.y = dy * k; if (d > size * 1.5) { const q = (d - size * 1.5) / d; t.x += dx * q; t.y += dy * q; } }, // a thumb that wanders off drags the stick's middle along, so it always answers at once
+    up() { t = null; out.x = out.y = 0; ring.classList.remove('held'); ring.style.left = ring.style.top = ring.style.right = ''; } }; };
   const goS = stick(pad.querySelector('#goRing'), mv), eyesOn = new Map(), drop = () => { goS.up(); eyesOn.clear(); };
   pad.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } if (goS.id === undefined && e.clientX < Math.min(innerWidth * 0.48, 260) && e.clientY > innerHeight - Math.min(innerHeight * 0.6, 330)) goS.down(e); else eyesOn.set(e.pointerId, [e.clientX, e.clientY]); }); // the corner by the stick walks, everywhere else looks
   pad.addEventListener('pointermove', (e) => { if (goS.id === e.pointerId) goS.move(e); const o = eyesOn.get(e.pointerId); if (!o) return; const k = 0.0062 * LOOK[look]; turnY -= (e.clientX - o[0]) * k; turnP -= (e.clientY - o[1]) * k * 0.8; o[0] = e.clientX; o[1] = e.clientY; });
@@ -61,7 +72,7 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide }) {
     on() { if (act) return; act = 'go'; actT = 0; vel.x = vel.z = 0; dist = 0.3; },
     stop() { api.active = false; act = null; drop(); if (gr) gr.shadowOnly = false; document.body.classList.remove('walking'); },
     update(dt) {
-      const b = bike.state; doorsTick(dt); eyeK = clamp(eyeK + (act ? -dt / 0.7 : dt / 0.85), 0, 1);
+      const b = bike.state; doorsTick(dt); drawDial(dt); eyeK = clamp(eyeK + (act ? -dt / 0.7 : dt / 0.85), 0, 1);
       if (act === 'off' || act === 'on') { actT += dt / DUR; const k = act === 'off' ? Math.min(1, actT) : Math.max(0, 1 - actT); gr.position.set(b.x, ctx.heightAt(b.x, b.z), b.z); gr.rotation.set(0, b.heading, 0); rider.update(dt, { speed: 0, mount: k });
         if (actT >= 1) { if (act === 'on') { act = null; onRide(); return; } act = null; const g = Math.cos(b.heading), n = Math.sin(b.heading), put = (s, x, z, w) => { const X = b.x + g * x + n * z, Z = b.z - n * x + g * z; gait.take(s, X, tread(X, Z, p.y).y, Z, b.heading + w); }; put('L', -0.55, 0.10, 0.16); put('R', -0.38, 0.10, -0.12); }
         return; }

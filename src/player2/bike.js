@@ -26,6 +26,9 @@ const VERT = /* glsl */`#include <begin_vertex>
 const FRAG_PARS = /* glsl */`#include <common>
   varying vec4 vCol, vMat, vFx; varying vec2 vUvM; varying vec3 vPo; uniform sampler2D tDet, tSmu; uniform float uSpin;
   vec4 dMask; float dAmp, dH, bAo; vec3 smu;
+  #ifdef WHO
+    uniform vec4 uWho;
+  #endif
   #ifdef TYRE
     uniform sampler2D tTyre; vec4 tyr;
   #endif
@@ -74,17 +77,26 @@ const FRAG_LIGHT = /* glsl */`#include <lights_fragment_maps>
     #endif
   }`;
 
+// how much sun reaches the place he is in: one eased value for him and the bike instead of every leaf's shadow (hyper/world.js). Hollows and undersides get less of it
+const WHO = { u: null }, FRAG_SUN = /* glsl */`#include <lights_fragment_begin>
+  #ifdef WHO
+  { float k = uWho.w * mix(0.35, 1.0, smoothstep(0.25, 0.85, bAo)); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k;
+    #ifdef USE_CLEARCOAT
+      clearcoatSpecularDirect *= k;
+    #endif
+  }
+  #endif`;
 function patch(m, U, defs = {}, extra) {
-  m.defines = { ...(m.defines || {}), ...defs };
+  m.defines = { ...(m.defines || {}), ...defs, ...(WHO.u ? { WHO: '' } : {}) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); if (WHO.u) s.uniforms.uWho = WHO.u;
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <begin_vertex>', VERT);
     let f = s.fragmentShader.replace('#include <common>', FRAG_PARS).replace('#include <map_fragment>', FRAG_MAP).replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y * (1.0 - du);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n vec3 ccN = nonPerturbedNormal;').replace('#include <normal_fragment_maps>', FRAG_NORMAL)
       .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\n vec3 clearcoatNormal = ccN;\n #endif').replace('#include <clearcoat_normal_fragment_maps>', '')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoatRoughness = clamp(0.022 + smu.g * 0.05 + max(smu.r - 0.55, 0.0) * 0.08 + du * 1.4, 0.02, 1.0); material.clearcoat *= 1.0 - du * 0.7;\n #endif')
-      .replace('#include <lights_fragment_maps>', FRAG_LIGHT);
+      .replace('#include <lights_fragment_maps>', FRAG_LIGHT).replace('#include <lights_fragment_begin>', FRAG_SUN);
     if (extra) f = extra(f, s) || f;
     s.fragmentShader = f;
   };
@@ -94,7 +106,7 @@ function patch(m, U, defs = {}, extra) {
 }
 
 export async function loadBike(ctx, o = {}) {
-  const { renderer, scene } = ctx, base = o.base || new URL('../../assets/bike2/', import.meta.url).href;
+  WHO.u = !o.low && o.street?.uniforms?.uWho || null; const { renderer, scene } = ctx, base = o.base || new URL('../../assets/bike2/', import.meta.url).href;
   await MeshoptDecoder.ready;
   const ktx = new KTX2Loader().setTranscoderPath(new URL('../../vendor/addons/libs/basis/', import.meta.url).href).detectSupport(renderer);
   const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -204,57 +216,29 @@ export async function loadBike(ctx, o = {}) {
     const fx = -Math.sin(state.heading), fz = -Math.cos(state.heading), hF = hAt(state.x - fx * J.zF, state.z - fz * J.zF), hR = hAt(state.x - fx * J.zR, state.z - fz * J.zR);
     ground.y = (hF + hR) / 2; ground.slope = (hF - hR) / WB; const a = Math.atan(ground.slope); ground.pitch = dt > 0 ? ground.pitch + (a - ground.pitch) * (1 - Math.exp(-dt * 12)) : a;
   }
-  /* ---------- a light probe that travels with the bike ----------
-     The street is captured from where the bike is, one cube face per frame, then blurred for the materials: seven light frames
-     every few metres instead of one heavy one. Until the first is ready the street's own capture (or the sky) is used. */
-  const wantProbe = !!street && !o.low, FACE = [], shown = []; let cubeRT = null, pmrem = null, face = -1, tickP = 0, cap = null, live = -1, first = 0; const store = [null, null], at0 = V(0, 0, 0), eye = V(0, 0, 0);
-  const preNow = () => street?.sky?.S?.pre ?? 1, hourNow = () => ctx.env.hour ?? 0;
-  function startProbe() {
-    if (!cubeRT) {
-      cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false }); pmrem = new THREE.PMREMGenerator(renderer);
-      const D = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]]; // same faces as THREE.CubeCamera
-      for (const d of D) { const c = new THREE.PerspectiveCamera(-90, 1, 0.2, 700); c.up.set(d[3], d[4], d[5]); c.lookAt(d[0], d[1], d[2]); FACE.push(c); }
-    }
-    eye.set(state.x, ground.y + 0.95, state.z); for (const c of FACE) { c.position.copy(eye); c.updateMatrixWorld(true); }
-    cap = { x: state.x, z: state.z, hour: hourNow(), pre: preNow() }; face = 0;
-  }
-  // A new capture never replaces the old one in a single frame (the whole bike would blink): the two are faded into the map the bike uses.
-  let mixRT = null, mixM = null, mixPre = 1, fade = 1, from = -1;
+  /* ---------- reflections ----------
+     The street already keeps one picture of its surroundings for the parked cars; the bike shares it. (It used to photograph the whole street in six
+     directions of its own every 45 m, which cost a stutter each time.) A new picture is melted in, never swapped in one frame. */
+  const eye = V(0, 0, 0), wantOwn = !!street && !o.low; let pmrem = null, mixRT = null, mixM = null, mixPre = 1, fade = 1, was = null, now_ = null;
+  const preNow = () => street?.sky?.S?.pre ?? 1;
   function blend(dt) {
-    if (live < 0 || (fade >= 1 && mixRT)) return; const B = store[live], A = from >= 0 ? store[from] : B; fade = from < 0 ? 1 : Math.min(1, fade + dt / 0.45);
-    if (!mixRT) { // same layout as the captures: a cube with one blur level per mip
-      mixRT = pmrem._allocateTarget(); const G = pmrem._ggxMaterial; mixM = G.clone(); mixM.name = 'probeBlend'; mixM.uniforms = { a: { value: null }, b: { value: null }, k: { value: new THREE.Vector2() }, lod: { value: 0 } };
+    const e = (o.env && o.env()) || null; if (!e) return; const pre = street.capPre || preNow();
+    if (!now_ || now_.e !== e) { was = now_ || { e, pre }; now_ = { e, pre }; fade = was.e === e ? 1 : 0; } else if (fade >= 1 && mixRT) return; if (fade < 1) fade = Math.min(1, fade + dt / 1.6);
+    if (!mixRT) { // same layout as the street's own: a cube with one blur level per mip
+      pmrem = new THREE.PMREMGenerator(renderer); mixRT = pmrem.fromScene(new THREE.Scene(), 0, 0.1, 10, { size: e.mipmaps?.[0]?.width || 256 }); const G = pmrem._ggxMaterial; mixM = G.clone(); mixM.name = 'probeBlend'; mixM.uniforms = { a: { value: null }, b: { value: null }, k: { value: new THREE.Vector2() }, lod: { value: 0 } };
       mixM.fragmentShader = 'varying vec3 vWorldDirection; uniform samplerCube a, b; uniform vec2 k; uniform float lod; void main() { vec3 d = normalize(vWorldDirection); gl_FragColor = vec4(textureLod(a, d, lod).rgb * k.x + textureLod(b, d, lod).rgb * k.y, 1.0); }';
     }
-    const u = mixM.uniforms, e = fade * fade * (3 - 2 * fade), p = mixPre = preNow(); u.a.value = A.rt.texture; u.b.value = B.rt.texture; u.k.value.set((1 - e) * p / A.cap.pre, e * p / B.cap.pre);
-    const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+    const u = mixM.uniforms, q = fade * fade * (3 - 2 * fade), p = mixPre = preNow(); u.a.value = was.e; u.b.value = now_.e; u.k.value.set((1 - q) * p / was.pre, q * p / now_.pre);
+    const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate, rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(); renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
     for (let l = 0; l < mixRT.texture.mipmaps.length; l++) { u.lod.value = l; pmrem._cubeMapGenerator.render(mixRT, l, mixM); }
-    renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu;
+    renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; renderer.setRenderTarget(rt, cf, mip);
   }
-  function stepProbe() { // called once a frame, before the picture is drawn
-    if (!wantProbe || (ctx.env.quality && ctx.env.quality !== 'high')) return;
-    if (face < 0) {
-      if (first++ < 3 || fade < 1) return; const c = live < 0 ? null : store[live].cap;
-      if (!c || Math.hypot(state.x - c.x, state.z - c.z) > 45 || Math.abs(hourNow() - c.hour) > 0.5 || Math.abs(Math.log(preNow() / c.pre)) > 0.3) startProbe(); return;
-    }
-    if (tickP++ % 5) return; // one side of the reflection every third frame, so no frame has to carry much extra
-    const rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate;
-    if (face < 6) { // bike and rider stay out of their own reflections; hide the meshes only, so the lights (and shader programs) stay put
-      shown.length = 0; group.traverse((q) => { if ((q.isMesh || q.isSprite) && q.visible) { shown.push(q); q.visible = false; } }); for (const q of street.small || []) if (q.visible) { shown.push(q); q.visible = false; }
-      const was = cap.pre; cap.pre = preNow(); if (Math.abs(was / cap.pre - 1) > 0.05) face = 0; // the clock jumped mid-capture: start the set again
-      renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(cubeRT, face); renderer.render(scene, street.probeCam ? street.probeCam(FACE[face]) : FACE[face]);
-      renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; for (const q of shown) q.visible = true; face++;
-    } else {
-      const k = live === 0 ? 1 : 0, S = (store[k] ||= { rt: null, cap: null }); S.rt = pmrem.fromCubemap(cubeRT.texture, S.rt); S.cap = cap; from = live; live = k; fade = from < 0 ? 1 : 0; face = -1;
-    }
-    renderer.setRenderTarget(rt, cf, mip);
-  }
-  if (wantProbe) ctx.onUpdate((dt) => { stepProbe(); blend(dt); });
+  if (wantOwn) ctx.onUpdate((dt) => blend(dt));
   let envNow = null;
-  function syncEnv() { // everything on the bike is lit by the scene: its own probe, else the street's capture, else the sky
-    const own = live >= 0 && mixRT ? store[live] : null, far = own ? null : (o.env && o.env()) || null, e = own ? mixRT.texture : far;
+  function syncEnv() {
+    const e = mixRT ? mixRT.texture : (o.env && o.env()) || null;
     if (e !== envNow) { const flip = !e !== !envNow; envNow = e; for (const m of mats) { m.envMap = e; if (flip) m.needsUpdate = true; } }
-    const k = own ? preNow() / mixPre : far ? street?.mats?.carpaint?.envMapIntensity ?? 1 : 1; for (const m of mats) m.envMapIntensity = k;
+    const k = mixRT ? preNow() / mixPre : e ? street?.mats?.carpaint?.envMapIntensity ?? 1 : 1; for (const m of mats) m.envMapIntensity = k;
   }
   function sync(dt) {
     syncEnv(); time += dt; const v = state.speed, av = Math.abs(v), n = ctx.env.night || 0; feel(dt);

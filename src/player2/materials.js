@@ -9,23 +9,17 @@ const DIFFUSE_LINE = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF *
 // light from the surroundings: the street is baked brighter in the shade than the plain sky light gives, so the rider gets a lift to match
 export const AMB = { value: new THREE.Vector3(1, 1, 1) }, AMB_SKIN = { value: new THREE.Vector3(1, 1, 1) };
 
-// In the street the surroundings are baked: read the same sky, sun-bounce and lamp light the ground under him gets, for the hour, and spread it
-// over the body by which way each surface faces (sky above, lit ground below). Without a street the scene's own ambient lights are used.
+// In the street the surroundings are baked. The world works out one light for the place he is in (hyper/world.js, uWho: rgb what the sky, walls and lamps give,
+// w how much of the sun or moon gets through the trees), eased over about half a second, and all of him and the bike share it: sky above, lit ground below.
+// (Each point of his clothes used to look this up in five pictures of the street, and every leaf's shadow ran over him: dear, and it flickered.)
 export const STREET = { on: false, u: {}, uPos: { value: new THREE.Vector3() } };
-const NEED = ['uSky', 'uSun', 'uSunW', 'uNight', 'uGL0', 'uGL1', 'uGL2', 'uGL3', 'uGR'];
-export function useStreet(u) { STREET.on = !!u && NEED.every((k) => u[k]) && !!u.uGL0.value; if (STREET.on) { for (const k of NEED) STREET.u[k] = u[k]; STREET.u.uGLD = u.uGLD || { value: null }; STREET.u.uWho = u.uWho || { value: new THREE.Vector4(0, 0, 0, -1) }; STREET.key = !!u.uGLD; } }
+export function useStreet(u) { STREET.on = !!u && ['uSun', 'uNight', 'uWho'].every((k) => u[k]); if (STREET.on) for (const k of ['uSun', 'uNight', 'uWho']) STREET.u[k] = u[k]; }
+export const SUN_SHARE = '#include <lights_fragment_begin>\n reflectedLight.directDiffuse *= uWho.w; reflectedLight.directSpecular *= uWho.w;';
 function streetLight(s) {
-  if (!STREET.on) return; Object.assign(s.uniforms, STREET.u, { uPos: STREET.uPos });
-  s.vertexShader = sub(sub(s.vertexShader, '#include <common>', `#include <common>
-    uniform sampler2D uGL0, uGL1, uGL2, uGL3, uGLD; uniform vec4 uGR, uWho; uniform vec3 uPos, uSky, uSun; uniform float uSunW, uNight; varying vec3 vAmbS, vAmbB, vAmbL; varying float vKey;`), '#include <begin_vertex>', `#include <begin_vertex>
-    { vec2 g = (uPos.xz - uGR.xz) / (uGR.yw - uGR.xz); float gi = step(0.0, g.x) * step(g.x, 1.0) * step(0.0, g.y) * step(g.y, 1.0); g = clamp(g, 0.001, 0.999);
-      vec3 q0 = textureLod(uGL0, g, 1.0).rgb, q1 = textureLod(uGL1, g, 1.0).rgb, q2 = textureLod(uGL2, g, 1.0).rgb, q3 = textureLod(uGL3, g, 1.0).rgb;
-      vAmbS = mix(vec3(0.95), min(q0 * q0 * 1.5, vec3(1.1)), gi) * uSky; vAmbB = mix(q1 * q1, q2 * q2, uSunW) * uSun * gi; vAmbL = q3 * q3 * 4.0 * uNight * gi; vKey = ${STREET.key ? 'mix(1.0, textureLod(uGLD, g, 2.0).r, gi)' : '0.8'}; if (uWho.w >= 0.0) { vAmbS = uWho.rgb; vAmbB = vec3(0.0); vAmbL = vec3(0.0); vKey = uWho.w; } }`);
-  s.fragmentShader = sub(sub(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vAmbS, vAmbB, vAmbL; varying float vKey; uniform vec3 uSun; uniform float uNight;'), '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-    { float up = inverseTransformDirection(geometryNormal, viewMatrix).y; float k = up * 0.5 + 0.5; vec3 gt = vec3(0.34, 0.31, 0.27); // warm concrete underfoot
-      vec3 below = gt * (vAmbS + vAmbB + uSun * 0.5 * vKey * (1.0 - uNight) + vAmbL);
-      irradiance = mix(below, vAmbS + vAmbB * 0.6, k) + vAmbB * 0.5 + vAmbL * mix(0.45, 1.0, k);
-      radiance = radiance * mix(0.35, 1.0, k) + vAmbL * 0.12; if (!(radiance.r + radiance.g + radiance.b < 1e4)) radiance = vec3(0.0); }`);
+  if (!STREET.on) return; Object.assign(s.uniforms, STREET.u);
+  s.fragmentShader = sub(sub(sub(s.fragmentShader, '#include <common>', '#include <common>\nuniform vec4 uWho; uniform vec3 uSun; uniform float uNight;'), '#include <lights_fragment_begin>', SUN_SHARE), '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+    { float k = inverseTransformDirection(geometryNormal, viewMatrix).y * 0.5 + 0.5; vec3 below = vec3(0.34, 0.31, 0.27) * (uWho.rgb + uSun * 0.5 * uWho.w * (1.0 - uNight)); // warm concrete underfoot
+      irradiance = mix(below, uWho.rgb, k); radiance *= mix(0.35, 1.0, k); if (!(radiance.r + radiance.g + radiance.b < 1e4)) radiance = vec3(0.0); }`);
 }
 export function skinMaterial(tex, o = {}) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.9472, 0.8377, 0.7005), map: tex.c, normalMap: tex.n, roughnessMap: tex.o, roughness: 1, metalness: 0, envMapIntensity: 1 }); m.normalScale.set(o.normal ?? 0.8, o.normal ?? 0.8);

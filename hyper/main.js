@@ -48,7 +48,7 @@ const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
 const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
-const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) q.userData.nearShadow = true; }); }; own(); // you and the bike never need the far shadow picture
+const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) { q.userData.nearShadow = true; if (street.warmUp) q.receiveShadow = mode === 'viewer'; } }); }; let slimmed = Promise.resolve(); const trim = () => { own(); return slimmed = slimmed.then(() => lod?.slim(bike.group, rider.group, mode === 'ride' || mode === 'walk', mode)).catch((e) => console.warn('slim', e)); }; // you and the bike never need the far shadow picture
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 let toastT = 0;
@@ -139,7 +139,7 @@ function setMode(m) {
     if (m === 'ride' && from !== 'home' && from !== 'walk') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
   if (m === 'viewer') { camera.fov = 32; /* a portrait lens: a wide one up close swells the nose */ camera.updateProjectionMatrix(); }
-  if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); own(); // full detail only where you can see it
+  if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); trim(); // full detail only where you can see it
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
@@ -215,7 +215,7 @@ function frame(now) {
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
-{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); frame(); await street.warmUp(camera); } timer.update(); }
+{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); await trim(); frame(); await street.warmUp(camera); } timer.update(); }
 renderer.setAnimationLoop(loop);
 // speed test: switches parts of the picture off one at a time and times each, to see what this phone finds heavy
 { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = $('speed'); let busy = false; box.onclick = () => { if (!busy) box.style.display = 'none'; };

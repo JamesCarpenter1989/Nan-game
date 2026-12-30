@@ -88,8 +88,7 @@
   body.sheeted #ctl, body.sheeted .hint { visibility:hidden; } body.home #toast { opacity:0; transition:none; }
   body.viewer #toast { top:9%; }
   #walk { position:fixed; inset:0; z-index:4; display:none; touch-action:none; } body.walking #walk { display:block; } body.walking #ctl, body.walking .hint, body.walking #camBtn { display:none !important; } body.viewer #walk, body.sheeted #walk { display:none; }
-  #walk .ring { position:absolute; left:calc(var(--m) + 74px); top:calc(100% - var(--b) - 120px); width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2.5px solid rgba(255,250,240,.55); box-shadow:0 0 3px rgba(18,14,10,.5),inset 0 0 3px rgba(18,14,10,.5); pointer-events:none; opacity:.75; } #walk .ring.held { opacity:1; }
-  #walk .ring i { position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; background:rgba(255,250,240,.9); box-shadow:0 1px 4px rgba(18,14,10,.5); }
+  #walk .dial { position:absolute; left:calc(var(--m) + 74px); top:calc(100% - var(--b) - 120px); margin:-80px 0 0 -80px; overflow:visible; pointer-events:none; will-change:transform; }
   #onBike { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--b) + 206px); display:none; } #onBike.on { display:block; }
   [hidden] { display:none !important; } #home .links.two { margin-top:2px; } #home .links.two .link { font-size:19px; }
 </style>
