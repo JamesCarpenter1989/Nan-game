@@ -15,7 +15,7 @@ import { dressPaint } from './carpaint.js';
     float sunSoft( sampler2DShadow sm, float soft, float bias, mat4 M, vec4 wp, float tile ) {
       vec4 q = M * wp; q.xyz /= q.w; if ( q.z > 1.0 || q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0 ) return 1.0;
       vec2 k = vec2( length( vec3( M[0][0], M[1][0], M[2][0] ) ), length( vec3( M[0][1], M[1][1], M[2][1] ) ) ); float kz = length( vec3( M[0][2], M[1][2], M[2][2] ) ); q.z += bias;
-      vec2 tx = 1.0 / vec2( textureSize( sm, 0 ) ), lo = vec2( tile / 3.0, 0.0 ) + tx * 2.0, hi = vec2( ( tile + 1.0 ) / 3.0, 1.0 ) - tx * 2.0; if ( q.x < lo.x || q.x > hi.x ) return 1.0; float phi = 0.7, tanA = 0.0047 * soft;
+      vec2 ts = vec2( textureSize( sm, 0 ) ), tx = 1.0 / ts; float tw = ts.y / ts.x; /* tiles are square: their number follows from the picture's shape, never written down twice */ vec2 lo = vec2( tile * tw, 0.0 ) + tx * 2.0, hi = vec2( ( tile + 1.0 ) * tw, 1.0 ) - tx * 2.0; if ( q.x < lo.x || q.x > hi.x ) return 1.0; float phi = 0.7, tanA = 0.0047 * soft;
       // how far away is the thing in the way? ask the depth map at growing distances
       float d = 0.0, prev = 0.0, occ0 = 0.0; for ( int i = 0; i < 4; i ++ ) { float D = i == 0 ? 0.25 : i == 1 ? 1.6 : i == 2 ? 5.0 : 11.0; vec2 r = max( D * tanA * 1.8 * k, tx * 2.4 ); float o = 0.0;
         for ( int j = 0; j < 5; j ++ ) o += 1.0 - texture( sm, vec3( clamp( q.xy + vogelDiskSample( j, 5, phi + float( i ) ) * r, lo, hi ), q.z - D * kz ) ); o /= 5.0; d += o * ( D - prev ); prev = D; occ0 += o; }
