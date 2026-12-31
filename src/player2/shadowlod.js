@@ -35,7 +35,7 @@ export async function rideDetail(root, on, { min = 2500, ratio = 0.12, err = 0.0
     if (!g) {
       const p = full.attributes.position, nr = full.attributes.normal, uv = full.attributes.uv, src = full.index.array; if (!p.array || !src) continue; const N = p.count, P = new Float32Array(N * 3), A = new Float32Array(N * 5);
       for (let i = 0; i < N; i++) { P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i); P[i * 3 + 2] = p.getZ(i); if (nr) { A[i * 5] = nr.getX(i); A[i * 5 + 1] = nr.getY(i); A[i * 5 + 2] = nr.getZ(i); } if (uv) { A[i * 5 + 3] = uv.getX(i); A[i * 5 + 4] = uv.getY(i); } }
-      const S = new Uint32Array(src), ix = Z.simplifyWithAttributes(S, P, 3, A, 5, [0.0025, 0.0025, 0.0025, 0.02, 0.02], null, Math.floor(S.length * ratio / 3) * 3, HAIR.test(m.name) ? 0.04 : err, ['ErrorAbsolute'])[0];
+      const S = new Uint32Array(src), ix = Z.simplifyWithAttributes(S, P, 3, A, 5, [0.0025, 0.0025, 0.0025, 0.02, 0.02], null, Math.floor(S.length * ratio / 3) * 3, HAIR.test(m.name) ? 0.04 : m.name === 'bike:front' ? 0.0005 : err, ['ErrorAbsolute'])[0]; // the clock and lamps are right under his eyes when he gets off and on: at 4.5 mm the round clock had eight corners
 g = Object.values(full.attributes).some((q) => q.isInterleavedBufferAttribute) ? full : pack(full, ix); lean.set(full, g);
     }
     m.geometry = g;
