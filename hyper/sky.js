@@ -88,17 +88,17 @@ export async function createSky(ctx, env, base, low) {
     for (let c = 0; c < 3; c++) { let v = 0; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let e = 0; e < 2; e++) v += F[(((i + a) * nE + y0 + b) * nA + x0 + e) * 4 + c] * (a ? f : 1 - f) * (b ? fy : 1 - fy) * (e ? fx : 1 - fx); o[c] = v; } return o; };
 
   /* ---------- panorama ---------- */
-  const PW = low ? 1536 : 4608, PH = low ? 384 : 1152, TILES = low ? 8 : 384;
+  const PW = low ? 1536 : 4608, PH = low ? 384 : 1152, WIDE = low ? 192 : 12, THIN = low ? 192 : 4; // the hidden sky is painted this many dots at a time: wide while the light is changing (dawn, dusk), thin when only the clouds drift
   const mkRT = () => new THREE.WebGLRenderTarget(PW, PH, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, generateMipmaps: false });
-  const rts = [mkRT(), mkRT(), mkRT()]; let front = 0, last = 0, fade = 1, whole = false, tile = TILES, painted = false;
+  const rts = [mkRT(), mkRT(), mkRT()]; let front = 0, last = 0, fade = 1, whole = false, at = PW, wide = WIDE, painted = false;
   const PU = { tLut: { value: lutT }, tN3: { value: n3 }, uS: { value: 0 }, uM: { value: 0 }, uSunI: { value: 0 }, uMoonI: { value: 0 }, uCov: { value: 0.2 }, uOv: { value: 0 }, uAc: { value: 0 }, uCi: { value: 0 }, uT: { value: 0 }, uGlow: { value: 0 }, uCloudAmb: { value: 0 }, uSoftC: { value: 0 }, uN: { value: 40 },
     uSunD: { value: new V3() }, uMoonD: { value: new V3() }, uKeyD: { value: new V3() }, uC1: { value: new V3() }, uC2: { value: new V3() }, uAmbZ: { value: new V3() }, uOvL: { value: new V3() }, uMist: { value: new V3() } };
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
   const quad = new THREE.Mesh(tri, new THREE.ShaderMaterial({ uniforms: PU, vertexShader: PANO_VERT, fragmentShader: PANO_FRAG, depthTest: false, depthWrite: false, toneMapped: false })); quad.frustumCulled = false; const qs = new THREE.Scene(); qs.add(quad); const qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  function paint(n) { // n tiles of the hidden panorama; shown when complete
-    const hid = [0, 1, 2].find((i) => i !== front && i !== last), rt = rts[hid], prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; const w = PW / TILES;
-    rt.scissorTest = true; for (; n > 0 && tile < TILES; n--, tile++) { rt.scissor.set(tile * w, 0, w, PH); renderer.setRenderTarget(rt); renderer.render(qs, qc); }
-    renderer.setRenderTarget(prev); renderer.autoClear = ac; if (tile >= TILES) { last = whole ? hid : front; front = hid; fade = whole ? 1 : 0; dome.uniforms.tPano.value = rts[front].texture; dome.uniforms.tPanoB.value = rts[last].texture; dome.uniforms.uFade.value = fade; S.pano.value = rts[front].texture; painted = true; }
+  function paint(w) { // the next w dots of the hidden panorama; shown when complete
+    const hid = [0, 1, 2].find((i) => i !== front && i !== last), rt = rts[hid], prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; w = Math.min(w, PW - at);
+    rt.scissorTest = true; rt.scissor.set(at, 0, w, PH); renderer.setRenderTarget(rt); renderer.render(qs, qc); at += w;
+    renderer.setRenderTarget(prev); renderer.autoClear = ac; if (at >= PW) { last = whole ? hid : front; front = hid; fade = whole ? 1 : 0; dome.uniforms.tPano.value = rts[front].texture; dome.uniforms.tPanoB.value = rts[last].texture; dome.uniforms.uFade.value = fade; S.pano.value = rts[front].texture; painted = true; }
   }
 
   /* ---------- the dome takes over the sky material of src/env, so reflections use the same sky ---------- */
@@ -149,9 +149,9 @@ export async function createSky(ctx, env, base, low) {
   }
   function update(dt) {
     time += dt; const h = ctx.env.hour, ov = ctx.env.weather ? ctx.env.weather.overcast : 0; PU.uT.value = time + 400; if (mist) mist.visible = false;
-    if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; PU.uN.value = low ? 28 : 30; whole = true; paint(TILES); whole = false; } }
-    if (fade < 1) { fade = Math.min(1, fade + 1 / (TILES - 2)); dome.uniforms.uFade.value = fade; } // each finished sky melts into the next
-    holdH = h; if (tile >= TILES) tile = 0; PU.uN.value = low ? 30 : 52; if (!sky.hold) paint(1);
+    if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { at = 0; PU.uN.value = low ? 28 : 30; whole = true; paint(PW); whole = false; } }
+    wide = S.sunEl > -12 && S.sunEl < 14 || ov > 0 ? WIDE : THIN; if (sky.hold) wide = 0; if (fade < 1) { fade = Math.min(1, fade + wide / (PW - WIDE * 2)); dome.uniforms.uFade.value = fade; } // each finished sky melts into the next, just in time for the one after
+    holdH = h; if (at >= PW) at = 0; PU.uN.value = low ? 30 : 52; if (wide) paint(wide);
   }
   const sky = { hold: false, dome,  S, update, dome, lut: look, noise: n3 }; return sky;
 }
