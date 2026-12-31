@@ -2,20 +2,24 @@
 import { createGait } from '../src/player2/gait.js';
 const R = 0.18, EYE = 1.62, UP = 0.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), ease = (dt, k) => 1 - Math.exp(-dt * k);
 export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest = () => ({ d: 4.8, h: 1.9, look: 1.15 }) }) {
-  const W = street.walk, ca = W ? Math.cos(W.a) : 1, sa = W ? Math.sin(W.a) : 0, p = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.05, eye: 0, bob: 0, v: 0, face: 0 }, mv = { x: 0, y: 0 }, vel = { x: 0, z: 0 }; let turnY = 0, turnP = 0; // what is left to turn, from the swipes
+  const PLACES = street.walks || [street.walk].filter(Boolean); let W = PLACES[0], ca = W ? Math.cos(W.a) : 1, sa = W ? Math.sin(W.a) : 0; const p = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.05, eye: 0, bob: 0, v: 0, face: 0 }, mv = { x: 0, y: 0 }, vel = { x: 0, z: 0 }; let turnY = 0, turnP = 0; // what is left to turn, from the swipes
   const loc = (x, z) => { const a = x - W.o[0], b = z - W.o[1]; return [ca * a - sa * b, sa * a + ca * b]; }, wld = (x, z) => [W.o[0] + ca * x + sa * z, W.o[1] - sa * x + ca * z];
   const inBox = (I, a, b, g = 0) => a > I[0] - g && a < I[1] + g && b > I[2] - g && b < I[3] + g;
-  const LOW = W ? Math.max(...W.floors.filter((f) => f[4] < W.ramps[0][4] + 0.3 && inBox(W.inside, f[0] + 0.3, f[2] + 0.3)).map((f) => f[3])) - 0.02 : 0;
+  const low = () => W ? Math.max(...W.floors.filter((f) => f[4] < W.ramps[0][4] + 0.3 && inBox(W.inside, f[0] + 0.3, f[2] + 0.3)).map((f) => f[3])) - 0.02 : 0;
+  let LOW = low();
+  function near(x, z) { // more than one place to walk into (his house, the cafes): the rules of the nearest one count
+    if (PLACES.length < 2) return; let K = W, d = 1e9; for (const q of PLACES) { const e = Math.hypot(x - q.o[0], z - q.o[1]); if (e < d) { d = e; K = q; } } if (K === W) return; for (const t of doors) t.g.rotation.y = 0;
+    W = K; ca = Math.cos(W.a); sa = Math.sin(W.a); LOW = low(); TR = W.treads || TR0; Y0 = W.y0 || 0; doors = all.filter((t) => !t.W || t.W === W); doorAt = doors.map((t) => loc(t.g.position.x, t.g.position.z)[0]); swing = 0; W.open = false; }
   function floor(x, z, y) { // the highest thing he can step on from where he stands
     let h = ctx.heightAt(x, z); if (x > -262 && z < -690 && street.floorAt) h = Math.max(h, street.floorAt(x, z, y + UP)); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; const under = y < W.ramps[0][4] + 1.2 && b > LOW; if (h > top || (inBox(W.inside, a, b) && !under)) h = -99; // indoors the garden's own ground does not count (the lower floor stops short of the upper one: past its doors it is garden)
     for (const f of W.floors) if (inBox(f, a, b) && f[4] <= top && f[4] > h) h = f[4];
     for (const f of W.ramps) if (inBox(f, a, b)) { const q = f[4] + (f[5] - f[4]) * (a - f[0]) / (f[1] - f[0]); if (q <= top + 0.1 && q > h) h = q; }
     return h; }
   // where a foot can land: on the stairs that is the middle of a real tread
-  const TR = W?.treads || { p: 0.325, c: 0.17, h: 0.245, t: 0.02 };
+  const TR0 = { p: 0.325, c: 0.17, h: 0.245, t: 0.02 }; let TR = W?.treads || TR0;
   function tread(x, z, y) { if (W) { const [a, b] = loc(x, z); for (const f of W.ramps) if (a > f[0] - 0.02 && a < f[1] && b > f[2] && b < f[3]) { const i = Math.floor((f[1] - a) / TR.p), n = Math.round((f[1] - f[0]) / TR.p), hy = f[5] - TR.h * (i + 1) + TR.t; if (i >= n || Math.abs(hy - y) > 0.95) break; const c = f[1] - TR.c - i * TR.p, dir = Math.sin(p.face) * -ca - Math.cos(p.face) * -sa, q = wld(c - Math.sign(dir || 1) * 0.02, b); return { y: hy, x: q[0], z: q[1], stair: 1 }; } }
     const h = floor(x, z, y); return { y: h < -90 ? y : h }; }
-  const Y0 = W?.y0 || 0; const gait = createGait({ ground: tread });
+  let Y0 = W?.y0 || 0; const gait = createGait({ ground: tread });
   const out = (o, x0, x1, z0, z1) => { // push a circle out of a box
     const cx = clamp(o[0], x0, x1), cz = clamp(o[1], z0, z1), dx = o[0] - cx, dz = o[1] - cz, d = Math.hypot(dx, dz);
     if (d >= R) return; if (d > 1e-5) { o[0] = cx + dx / d * R; o[1] = cz + dz / d * R; return; }
@@ -52,9 +56,9 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
   const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem('nan.' + k); localStorage.setItem('nan.' + k, v); } catch (e) { return null; } }, LOOK = { Slow: 0.65, Normal: 1, Fast: 1.5 }; let look = LOOK[saved('look')] ? saved('look') : 'Normal', nod = saved('nod') !== 'Off';
   { const a = document.getElementById('lookBtn'), b = document.getElementById('nodBtn'), show = () => { if (a) a.textContent = look; if (b) { b.textContent = nod ? 'On' : 'Off'; b.classList.toggle('sel', nod); } }; if (a) a.onclick = () => { const n = Object.keys(LOOK); look = n[(n.indexOf(look) + 1) % n.length]; saved('look', look); show(); }; if (b) b.onclick = () => { nod = !nod; saved('nod', nod ? 'On' : 'Off'); show(); }; show(); }
   // ---------- the front doors swing open when he comes near ----------
-  let swing = 0; const doors = street.doors || [];
+  let swing = 0; const all = street.doors || []; let doors = all.filter((t) => !t.W || t.W === W);
   function doorsTick(dt) { if (!W || !doors.length) return; const q = loc(p.x, p.z), near = p.y > Y0 - 1 && Math.hypot(q[0] - W.door[0], q[1] - W.door[1]) < 2.1; swing += ((near ? 1 : 0) - swing) * ease(dt, 3.2); W.open = swing > 0.55; for (const d of doors) d.g.rotation.y = d.d * swing * 1.75; }
-  const doorAt = W ? doors.map((d) => loc(d.g.position.x, d.g.position.z)[0]) : [];
+  let doorAt = W ? doors.map((d) => loc(d.g.position.x, d.g.position.z)[0]) : [];
   // ---------- the camera behind him never goes through a wall, a floor or the ground ----------
   function blocked(x, y, z, y0) {
     if (y < ctx.heightAt(x, z) + 0.22 && !(W && inBox(W.inside, ...loc(x, z)))) return true;
@@ -67,12 +71,12 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
   let sway = 0, act = null, actT = 0, full = 0, shot = null, lie = null; // act: 'off' | 'go' (the last step to the bike) | 'on'; actT: the time in the movement off the bike, which runs backwards when he gets on
   const IN = 0.7, OUT = 3.4, gr = rider?.group, onOff = () => act === 'off' || act === 'on'; // the view is on its way into his eyes before the movement starts, and stays with it a moment after
   const api = { p, active: false, wld, loc, floor, gait, get busy() { return !!act; }, get parked() { return !(act === 'off' && actT < 0.40) && !(act === 'on' && actT < 0.55); }, mv, T: () => actT, get eyes() { return !onOff(); },
-    start(x, z, yaw, y) { api.active = true; act = null; shot = null; vel.x = vel.z = turnY = turnP = full = 0; p.x = x; p.z = z; p.yaw = p.face = yaw; p.pitch = -0.06; p.y = floor(x, z, y ?? ctx.heightAt(x, z) + 0.3); p.eye = p.y + EYE; p.v = 0; gait.reset(x, p.y, z, yaw); if (gr) { rider.setPose('stand'); scene.add(gr); } document.body.classList.add('walking'); place(0); },
-    off() { const s = bike.state, q = spot(); rider.gloved?.(true); api.start(q.x, q.z, s.heading, q.y + 0.3); act = 'off'; actT = -IN; lay(); },
+    start(x, z, yaw, y) { near(x, z); api.active = true; act = null; shot = null; vel.x = vel.z = turnY = turnP = full = 0; p.x = x; p.z = z; p.yaw = p.face = yaw; p.pitch = -0.06; p.y = floor(x, z, y ?? ctx.heightAt(x, z) + 0.3); p.eye = p.y + EYE; p.v = 0; gait.reset(x, p.y, z, yaw); if (gr) { rider.setPose('stand'); scene.add(gr); } document.body.classList.add('walking'); place(0); },
+    off() { const s = bike.state; near(s.x, s.z); const q = spot(); rider.gloved?.(true); api.start(q.x, q.z, s.heading, q.y + 0.3); act = 'off'; actT = -IN; lay(); },
     on() { if (act) return; act = 'go'; actT = 0; vel.x = vel.z = turnY = turnP = 0; },
     stop() { api.active = false; act = null; shot = null; drop(); rider?.gloved?.(false); rider?.eyesOnly?.(false); if (gr) gr.shadowOnly = false; document.body.classList.remove('walking'); },
     update(dt) {
-      const b = bike.state; doorsTick(dt); drawDial(dt);
+      const b = bike.state; near(p.x, p.z); doorsTick(dt); drawDial(dt);
       if (onOff()) { const T = rider.poser.OFFT, was = actT; actT += act === 'off' ? dt : -dt * 1.1; if ((was - 0.45) * (actT - 0.45) < 0) bike.sound?.stand?.(); turnY = turnP = 0; if (act === 'off' && actT < 0.4 && Math.abs(b.speed) > 0.01) { const q = spot(); p.x = q.x; p.z = q.z; lay(); } // still rolling out the last centimetres
         const g = gait.update(dt, p.x, p.y, p.z, p.face, 0); if (actT < T) { gr.position.set(b.x, ctx.heightAt(b.x, b.z), b.z); gr.rotation.set(0, b.heading, 0); lie.up = gait.body - gr.position.y; lie.pitch = bike.slope || 0; rider.update(dt, { speed: 0, off: actT, lie, gait: g }); } else { gr.position.set(p.x, gait.body, p.z); gr.rotation.set(0, p.face, 0); rider.update(dt, { speed: 0, gait: g }); }
         if (act === 'on' && actT <= -IN) { act = null; onRide(); } else if (act === 'off' && actT >= OUT) { act = null; shot = null; rider.gloved?.(false); rider.eyesOnly?.(false); gr.shadowOnly = true; }
