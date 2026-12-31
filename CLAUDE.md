@@ -15,6 +15,7 @@ The build scripts, tests, full-detail pieces and history are in the private repo
 - `src/player2/` rider and bike. `shadowlod.js` makes the lean riding model.
 - `hyper/keep.js`, `hyper/sw.js`: the whole game is stored on the phone; an update fetches only changed files. `hyper/files.json` is made at publish by `tools/files.mjs`.
 - `hyper/assets/`: pieces corner (top level), mw, m2, m3, m4, m5, hs, sA, sB, sC. `seen.bin` lists what can be seen from where and depends on the order of meshes: after any rebuild or split it must be made again (`pvs.py` in the workshop) or things vanish. The site must stay under 1 GB.
+- The big files (all of `hyper/assets`) are fetched from Cloudflare (Workers project `nan-files`), each under its own fingerprint. At every push to `main` the workflow uploads them, checks every one, and only then publishes the game. `hyper/files.json` (`far`) says where; `nanWays` in `hyper/index.html`, `from` in `hyper/keep.js` and the last line of `hyper/sw.js` read it. Code keeps asking for `./hyper/assets/...`: go through `fetch` or `TextureLoader.loadAsync`, nothing else is redirected. No file may be over 25 MiB. The originals stay in this repo. For now they are also still copied to GitHub's site as a way back; `pages.yml` says how to stop that.
 
 ## Hard-won rules
 - Bike and camera use the same time step. Do not feed raw frame times to movement, and never halve the frame rate on purpose: both were tried and made riding jerky.
