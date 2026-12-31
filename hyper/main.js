@@ -29,7 +29,7 @@ const ctx = createCtx(renderer, scene, camera);
 ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it with its terrain (src/world/terrain.js)
 
 // ---------- loading screen ----------
-let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.transform = `scaleX(${loadMax})`; if (what) $('what').textContent = what; }
+let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.width = loadMax * 100 + '%'; if (what) $('what').textContent = what; }
 // the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
 const HOUSE = Q.get('at') === 'house', TITLE = !HOUSE && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
 if (TITLE) document.body.classList.add('home');
@@ -63,12 +63,12 @@ function setHour(h, fromSlider) {
     if (!fromSlider || Math.abs(prev - h) > 0.5) toast('นอนกลางวัน · zzz', 'Nap time — you sleep through the midday sun');
   }
   if (h >= 24) { h = 5.6; toast('หลับฝันดี', 'You sleep until a misty dawn'); }
-  hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); ctx.lit = h > 17.4 || h < 6.6; $('tod').value = h;
+  hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); ctx.lit = h > 17.4 || h < 6.6; $('tod').value = h; sunAt(h);
 }
 setHour(hour);
-const SHEETS = ['timeSheet', 'setSheet']; function sheet(id) { menu(false); for (const k of SHEETS) $(k).classList.toggle('on', k === id); document.body.classList.toggle('sheeted', !!id); }
+const SHEETS = ['timeSheet', 'setSheet']; function sheet(id) { menu(false); for (const k of SHEETS) $(k).classList.toggle('on', k === id); document.body.classList.toggle('sheeted', !!id); if (id === 'timeSheet') $('times').querySelector('.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 $('clock').onclick = $('timeBtn').onclick = $('hTime').onclick = () => sheet('timeSheet'); $('setBtn').onclick = $('hSet').onclick = () => sheet('setSheet'); for (const b of document.querySelectorAll('.shut')) b.onclick = () => sheet(null);
-for (const [n, h] of [['Misty dawn', 6.4], ['Morning', 9], ['Afternoon', 16], ['Sunset', 18], ['Night', 19.6]]) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.onclick = () => setHour(h, true); $('times').append(b); }
+for (const [n, h] of [['Misty dawn', 6.4], ['Morning', 9], ['Afternoon', 16], ['Sunset', 18], ['Night', 19.6]]) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.dataset.h = h; b.onclick = () => setHour(h, true); $('times').append(b); }
 function menu(on = !$('menu').classList.contains('on')) { $('menu').classList.toggle('on', on); }
 $('dots').onclick = () => menu();
 $('tod').oninput = (e) => { setHour(+e.target.value, true); };
@@ -141,7 +141,7 @@ function setMode(m) {
   if (m === 'viewer') { camera.fov = 32; /* a portrait lens: a wide one up close swells the nose */ camera.updateProjectionMatrix(); }
   if (lod) for (const g of [bike.group, rider.group]) lod.rideDetail(g, m !== 'viewer'); trim(); // full detail only where you can see it
 }
-$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; };
+$('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; e.currentTarget.classList.toggle('sel', !m); };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
 $('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE) location.href = location.pathname; else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town';
 $('footBtn').onclick = () => { menu(false); if (mode === 'walk') setMode('ride'); else if (Math.abs(bike.state.speed) < 0.6) setMode('walk'); else toast('', 'Stop the bike first'); };
