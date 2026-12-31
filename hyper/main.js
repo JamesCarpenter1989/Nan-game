@@ -76,6 +76,7 @@ $('tod').oninput = (e) => { setHour(+e.target.value, true); };
 
 // ---------- toasts / places ----------
 function toast(th, en) { const t = $('toast'); t.querySelector('.th').textContent = th || ''; t.querySelector('.en').textContent = en; t.classList.add('on'); toastT = 3.2; }
+addEventListener('nansaved', () => toast('', 'Nan is saved. It opens without signal now'));
 let lastPoi = null;
 
 // ---------- input ----------
