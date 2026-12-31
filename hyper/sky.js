@@ -151,7 +151,7 @@ export async function createSky(ctx, env, base, low) {
     time += dt; const h = ctx.env.hour, ov = ctx.env.weather ? ctx.env.weather.overcast : 0; PU.uT.value = time + 400; if (mist) mist.visible = false;
     if (Math.abs(h - lastH) > 0.004 || (h === holdH && h !== lastH) || ov !== lastOv) { const jump = !painted || Math.abs(h - lastH) > 0.06 || Math.abs(ov - lastOv) > 0.05; solve(h); lastH = h; lastOv = ov; if (jump) { tile = 0; PU.uN.value = low ? 28 : 30; whole = true; paint(TILES); whole = false; } }
     if (fade < 1) { fade = Math.min(1, fade + 1 / (TILES - 2)); dome.uniforms.uFade.value = fade; } // each finished sky melts into the next
-    holdH = h; if (tile >= TILES) tile = 0; PU.uN.value = low ? 30 : 52; paint(1);
+    holdH = h; if (tile >= TILES) tile = 0; PU.uN.value = low ? 30 : 52; if (!sky.hold) paint(1);
   }
-  return { dome,  S, update, dome, lut: look, noise: n3 };
+  const sky = { hold: false, dome,  S, update, dome, lut: look, noise: n3 }; return sky;
 }
