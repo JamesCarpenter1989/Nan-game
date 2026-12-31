@@ -51,6 +51,7 @@ window.keepNan = (startGame, sw) => {
   (async () => { if (!sw || !window.caches || !crypto.subtle) return startGame(); row(); let b, on, got; try { b = await caches.open(BOX); on = await b.match(AT + 'active').then((r) => r?.json()); got = await have(b); } catch (e) { return startGame(); }
     const choice = get('keep'); if (!on && choice === 'no') return startGame();
     let want1 = false; try { want1 = sessionStorage.nanUpdate === '1'; sessionStorage.removeItem('nanUpdate'); } catch (e) {}
+    if (on && !want1 && !lacks(on, got).length) { watch(); return startGame(); } // all of it is here: play now, and look for an update meanwhile
     if (on) { $('what').textContent = 'Checking for an update'; } const list = navigator.onLine === false ? null : await asked(want1 ? 5 : on ? 2 : 3, 5000); if (on) $('what').textContent = 'Nan, Thailand'; if (list) checked = Date.now();
     if (!list) { if (on) watch(); return startGame(); } // no signal: play what is here, and keep asking
     if (!on) { const want = lacks(list, got), n = sum(want), all = sum(Object.values(list.files)), begun = got.size > 0; const go = () => install(b, list); if (!(await room(n))) return ask('Keep Nan on this phone', `This needs ${mb(n)} and there is not enough room right now.`, 'Try anyway', 'Play without downloading', go, () => { put('keep', 'no'); play(); });

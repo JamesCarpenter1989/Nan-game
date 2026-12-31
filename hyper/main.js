@@ -41,10 +41,11 @@ const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = 
 ]);
 const env = createEnvironment(ctx);
 env.setHour(9);
-const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE && Q.has('alone') ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, progress: (t) => load(t * 0.86) });
-load(0.88, 'Getting the bike ready'); const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
-const bike = P2 ? await (await import('../src/player2/bike.js')).loadBike(ctx, { ride: true, street, env: () => street.mats.carpaint?.envMap }) : createBike(ctx);
-const rider = P2 ? await (await import('../src/player2/rider.js')).loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: street.uniforms }) : createRider(ctx);
+const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
+let lightOn; const town = { head: (...a) => street.head(...a) }, early = P2 && new Promise((r) => { lightOn = r; }).then(async (u) => { town.uniforms = u; const [b, r] = await Promise.all([import('../src/player2/bike.js'), import('../src/player2/rider.js')]); return Promise.all([b.loadBike(ctx, { ride: true, street: town, env: () => town.mats?.carpaint?.envMap }), r.loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: u })]); }); if (early) early.catch(() => {}); // you and the bike get ready while the streets are being built
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE && Q.has('alone') ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
+load(0.88, 'Getting the bike ready'); Object.setPrototypeOf(town, street);
+const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
 const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
