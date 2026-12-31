@@ -11,7 +11,7 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
     if (PLACES.length < 2) return; let K = W, d = 1e9; for (const q of PLACES) { const e = Math.hypot(x - q.o[0], z - q.o[1]); if (e < d) { d = e; K = q; } } if (K === W) return; for (const t of doors) t.g.rotation.y = 0;
     W = K; ca = Math.cos(W.a); sa = Math.sin(W.a); LOW = low(); TR = W.treads || TR0; Y0 = W.y0 || 0; doors = all.filter((t) => !t.W || t.W === W); doorAt = doors.map((t) => loc(t.g.position.x, t.g.position.z)[0]); swing = 0; W.open = false; }
   function floor(x, z, y) { // the highest thing he can step on from where he stands
-    let h = ctx.heightAt(x, z); if (x > -262 && z < -690 && street.floorAt) h = Math.max(h, street.floorAt(x, z, y + UP)); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; const under = y < W.ramps[0][4] + 1.2 && b > LOW; if (h > top || (inBox(W.inside, a, b) && !under)) h = -99; // indoors the garden's own ground does not count (the lower floor stops short of the upper one: past its doors it is garden)
+    let h = ctx.heightAt(x, z); if (x > -262 && z < (x > -30 ? -372 : -690) && street.floorAt) h = Math.max(h, street.floorAt(x, z, y + UP)); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; const under = y < W.ramps[0][4] + 1.2 && b > LOW; if (h > top || (inBox(W.inside, a, b) && !under)) h = -99; // indoors the garden's own ground does not count (the lower floor stops short of the upper one: past its doors it is garden)
     for (const f of W.floors) if (inBox(f, a, b) && f[4] <= top && f[4] > h) h = f[4];
     for (const f of W.ramps) if (inBox(f, a, b)) { const q = f[4] + (f[5] - f[4]) * (a - f[0]) / (f[1] - f[0]); if (q <= top + 0.1 && q > h) h = q; }
     return h; }
