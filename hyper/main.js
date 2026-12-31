@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createCtx } from '../src/core/ctx.js';
 import { createControls } from './controls.js';
 
-{ const P = THREE.TextureLoader.prototype, one = P.loadAsync; P.loadAsync = async function (u, f) { for (let i = 0; ; i++) { try { return await one.call(this, u, f); } catch (e) { if (i > 3) throw new Error('Could not download ' + u); await new Promise((r) => setTimeout(r, 500 * (i + 1))); } } }; } // pictures are asked for again too
+{ const P = THREE.TextureLoader.prototype, one = P.loadAsync; P.loadAsync = async function (u, f) { let a; for (let i = 0; ; i++) { try { const w = window.nanWays ? await nanWays(u) : [u]; a = w.find((q) => q !== a) || w[0]; return await one.call(this, a, f); } catch (e) { if (i > 3) throw new Error('Could not download ' + u); await new Promise((r) => setTimeout(r, 500 * (i + 1))); } } }; } // pictures are asked for again too
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem('nan.' + k); localStorage.setItem('nan.' + k, v); } catch (e) { return null; } };
