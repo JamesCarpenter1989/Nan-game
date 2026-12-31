@@ -2,11 +2,16 @@
 // where the paint is (red), how rough (green) and how metallic (blue), so every car can have its own colour. Light comes from the street's baked probes.
 import * as THREE from 'three';
 import { MeshoptSimplifier as Z } from '../vendor/addons/libs/meshopt_simplifier.module.js';
+// where each model's own picture shows its number plate, in dots of 2048: the corner where the text starts, the end of the text, the bottom. Other numbers are laid over it (plates.webp: 48 for cars, 64 for bikes, all invented; workshop: plates/plates.py)
+const BIKE = [[1924, 8, 2040, 8, 1924, 100]], PLATE = { commuter: BIKE, delivery: BIKE, retro: BIKE, street: BIKE, hatch: [[249, 522, 361, 520.5, 249, 569.5], [1437.5, 1871, 1550, 1884.5, 1431, 1921]], pickup: [[1309, 2010.5, 1228, 2010.5, 1309, 1971], [2005.5, 1875, 2004, 1955, 1970.4, 1875]],
+  sedan: [[952.7, 376, 1057.7, 378.7, 952, 419], [1772, 1335.6, 1772, 1438, 1819.4, 1334.5]], suv: [[381, 568.6, 463.6, 574.6, 383, 529.6], [956, 515.5, 869.4, 514, 955.7, 556]] };
+const plateAt = (k) => { const P = PLATE[k], M = [], O = []; for (const i of [0, 1]) { const q = P[i]; if (!q) { M.push(new THREE.Vector4(0, 0, 0, 0)); O.push(new THREE.Vector2()); continue; } const [x, y, a, b, c, d] = q.map((v) => v / 2048), ux = a - x, uy = b - y, vx = c - x, vy = d - y, D = ux * vy - uy * vx; M.push(new THREE.Vector4(vy / D, -uy / D, -vx / D, ux / D)); O.push(new THREE.Vector2(x, y)); } return [M, O]; };
 const NOISE = /* glsl */`float chash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float cnoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(chash(i), chash(i + vec3(1, 0, 0)), f.x), mix(chash(i + vec3(0, 1, 0)), chash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(chash(i + vec3(0, 0, 1)), chash(i + vec3(1, 0, 1)), f.x), mix(chash(i + vec3(0, 1, 1)), chash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
 export async function createCars(base, { pic, probeAt, renderer, bikes = true, extra = [], keep = null, head = null }) {
   const [J, buf] = await Promise.all([fetch(base + 'cars.json').then((r) => r.json()), fetch(base + 'cars.bin').then((r) => r.arrayBuffer())]), tl = new THREE.TextureLoader(), group = new THREE.Group(), mats = [], cars = [], M = {}; group.name = 'cars'; if (keep) J.place = J.place.filter((q) => keep(q.p[0], q.p[2])); J.place.push(...extra); await Z.ready; if (!bikes) { J.place = J.place.filter((q) => !q.b); for (const k in J.models) if (!J.place.some((q) => q.k === k)) delete J.models[k]; }
   const tex = async (n, srgb) => { const set = (t) => { t.flipY = false; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); if (srgb) t.colorSpace = THREE.SRGBColorSpace; }; if (pic) return pic(base + n, set); const t = await tl.loadAsync(base + n); set(t); return t; };
+  const numbers = tex('plates.webp', true); numbers.catch(() => {}); const count = [0, 0], plate = (k, n) => { const b = PLATE[k] === BIKE ? 1 : 0, i = n ?? count[b]++ % (b ? 61 : 45), [M, O] = plateAt(k); return { tNo: { value: plates }, uPl: { value: M }, uPo: { value: O }, uNo: { value: new THREE.Vector4((i % 8) / 8, b ? (336 + 86 * (i >> 3)) / 1024 : 56 * (i >> 3) / 1024, 1 / 8, (b ? 86 : 56) / 1024) } }; }; // the last three of each kind are for the traffic
   await Promise.all(Object.entries(J.models).map(async ([k, e]) => {
     const [c, m] = await Promise.all([tex(`car_${k}_c.webp`, true), tex(`car_${k}_m.webp`)]), at = (T, q, n, norm) => new THREE.BufferAttribute(new T(buf, q[0], q[1]), n, norm);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', at(Uint16Array, e.pos, 4)); g.setAttribute('normal', at(Int8Array, e.nrm, 4, true)); g.setAttribute('uv', at(Uint16Array, e.uv, 2, true)); g.setAttribute('ao', at(Uint8Array, e.ao, 4, true)); const idx = new Uint32Array(new Uint16Array(buf, e.idx[0], e.idx[1])); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
@@ -14,6 +19,7 @@ export async function createCars(base, { pic, probeAt, renderer, bikes = true, e
     const slim = (r, err) => { const s = new THREE.BufferGeometry(); for (const a in g.attributes) s.setAttribute(a, g.attributes[a]); s.boundingSphere = g.boundingSphere; s.setIndex(new THREE.BufferAttribute(Z.simplify(idx, P, 3, Math.floor(e.idx[1] * r / 3) * 3, err, ['ErrorAbsolute'])[0], 1)); return s; };
     const b = e.L < 2.2; M[k] = { g, far: slim(0.3, b ? 0.006 : 0.012), sh: slim(b ? 0.2 : 0.12, b ? 0.01 : 0.03), c, m, e };
   }));
+  const plates = await numbers;
   const VS = (s) => s.replace('#include <common>', '#include <common>\nattribute vec4 ao; varying vec2 vAo; varying vec3 vCP, vCN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vAo = ao.xy; vCP = (modelMatrix * vec4(position, 1.0)).xyz; vCN = normalize(mat3(modelMatrix) * normal);');
   // where rubber meets road no light gets in: a soft dark patch under each tyre of a bike, and under the cars that have been moved since the street was baked
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 1, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.92)'); g.addColorStop(0.35, 'rgba(0,0,0,.62)'); g.addColorStop(0.7, 'rgba(0,0,0,.18)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
@@ -24,8 +30,10 @@ export async function createCars(base, { pic, probeAt, renderer, bikes = true, e
   const paint = (d, u, live) => {
     const m = new THREE.MeshPhysicalMaterial({ map: d.c, metalnessMap: d.m, roughnessMap: d.m, metalness: 1, roughness: 1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1 }); m.shadowSide = THREE.DoubleSide; m.name = 'car';
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); for (const k of ['uHP', 'uHD', 'uHI']) s.uniforms[k] = head ? head[k] : { value: k === 'uHI' ? 0 : new THREE.Vector3() }; s.vertexShader = VS(s.vertexShader); if (live) s.vertexShader = LIVE_VS(s.vertexShader);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHP, uHD; uniform float uHI; uniform vec3 uTint, uAmb[6]; uniform float uDirt; varying vec2 vAo; varying vec3 vCP, vCN; float cPaint, cDirt;\n' + NOISE)
-        .replace('#include <map_fragment>', /* glsl */`{ vec3 t = texture2D(map, vMapUv).rgb; cPaint = texture2D(roughnessMap, vMapUv).r; float up = max(vCN.y, 0.0), n = cnoise(vCP * 2.1) * 0.6 + cnoise(vCP * 9.0) * 0.4;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHP, uHD; uniform float uHI; uniform vec3 uTint, uAmb[6]; uniform float uDirt; uniform sampler2D tNo; uniform vec4 uPl[2], uNo; uniform vec2 uPo[2]; varying vec2 vAo; varying vec3 vCP, vCN; float cPaint, cDirt;\n' + NOISE)
+        .replace('#include <map_fragment>', /* glsl */`{ vec3 t = texture2D(map, vMapUv).rgb; vec2 px = dFdx(vMapUv), py = dFdy(vMapUv);
+          for (int i = 0; i < 2; i++) { mat2 pm = mat2(uPl[i]); vec2 pq = pm * (vMapUv - uPo[i]); if (pq.x > 0.0 && pq.y > 0.0 && pq.x < 1.0 && pq.y < 1.0) t = textureGrad(tNo, uNo.xy + pq * uNo.zw, pm * px * uNo.zw, pm * py * uNo.zw).rgb; }
+          cPaint = texture2D(roughnessMap, vMapUv).r; float up = max(vCN.y, 0.0), n = cnoise(vCP * 2.1) * 0.6 + cnoise(vCP * 9.0) * 0.4;
           diffuseColor.rgb = t + uTint * 0.9 * cPaint; cDirt = clamp((1.0 - smoothstep(0.12, 0.48, vCP.y + (n - 0.5) * 0.25)) * 0.50 * (0.5 + n) + up * up * 0.045 * n, 0.0, 0.6) * uDirt; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.19, 0.165), cDirt); }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + cDirt * 0.5, 0.04, 1.0);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - cDirt;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat = cPaint * (1.0 - cDirt * 0.9);')
@@ -37,7 +45,7 @@ export async function createCars(base, { pic, probeAt, renderer, bikes = true, e
     }; m.customProgramCacheKey = () => (live ? 'livecar' : 'realcar'); return m;
   };
   for (const q of J.place) {
-    const d = M[q.k], u = { uTint: { value: new THREE.Vector3(...q.c) }, uAmb: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDirt: { value: 0.5 + 0.5 * Math.abs(Math.sin(q.p[0] * 7.3 + q.p[2])) } };
+    const d = M[q.k], u = { uTint: { value: new THREE.Vector3(...q.c) }, uAmb: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDirt: { value: 0.5 + 0.5 * Math.abs(Math.sin(q.p[0] * 7.3 + q.p[2])) }, ...plate(q.k) };
     const m = paint(d, u);
     const lod = new THREE.Group(), mk = (g, layer) => { const x = new THREE.Mesh(g, m); x.position.set(...d.e.lo); x.scale.setScalar(d.e.sc); x.receiveShadow = true; if (layer) { x.layers.set(1); x.castShadow = true; } lod.add(x); return x; }; lod.position.set(...q.p); lod.rotation.y = q.h + Math.PI; if (q.lean) lod.rotation.z = -q.lean; // resting on its side stand
     { const ax = AXLES[q.k], pads = ax ? ax.map((z) => [z, 0.27, 0.62]) : J.old.some((o) => Math.hypot(o.p[0] - q.p[0], o.p[2] - q.p[2]) < 0.05) || extra.includes(q) ? [] : [[0, 2.3, q.L * 1.12]]; const h = q.h + Math.PI;
@@ -51,5 +59,5 @@ export async function createCars(base, { pic, probeAt, renderer, bikes = true, e
   let t = 0; const update = (cam) => { if (t++ % 10) return; for (const c of cars) { const w = Math.hypot(cam.position.x - c.q.p[0], cam.position.z - c.q.p[2]) / (c.q.b ? 0.6 : 1), g = w > (c.near.geometry === c.d.sh ? 52 : 57) ? c.d.sh : w > (c.near.geometry === c.d.g ? 23 : 20) ? c.d.far : c.d.g; if (c.near.geometry !== g) c.near.geometry = g; const v = w < 240; if (c.lod.visible !== v) c.lod.visible = v; } };
   const inside = (x, y, z) => y < 2.1 && J.old.some((q) => { if (!bikes && q.b) return false; const dx = x - q.p[0], dz = z - q.p[2]; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) return false; const s = Math.sin(q.h), c = Math.cos(q.h); return Math.abs(dx * c - dz * s) < (q.b ? 0.62 : 1.12) && Math.abs(dx * s + dz * c) < q.L / 2 + 0.25; }); // where the old hand-made cars stood
   const solids = (col) => col.filter(([x, z]) => !J.old.some((q) => (bikes || !q.b) && Math.hypot(x - q.p[0], z - q.p[2]) < 0.05)).concat(J.place.map((q) => [q.p[0], q.p[2], q.b ? 0.6 : 1.8, q.L, q.h])); // what you can bump into moves with them
-  return { solids, group, mats, light, update, inside, count: cars.length, models: M, paint, simplify: Z };
+  return { solids, group, mats, light, update, inside, count: cars.length, models: M, paint, plate, simplify: Z };
 }

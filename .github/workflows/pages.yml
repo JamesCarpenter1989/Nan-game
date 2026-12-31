@@ -1,7 +1,9 @@
 name: Deploy to GitHub Pages
 on:
   push: { branches: [main] }
-  workflow_dispatch:
+  workflow_dispatch: # by hand, on GitHub: Actions, Deploy to GitHub Pages, Run workflow
+    inputs:
+      home: { type: boolean, default: false, description: "Way back: everything from GitHub, nothing from Cloudflare (only while it all fits in 1 GB)" }
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
 env: { FAR: "https://nan-files.carpenterjames1989.workers.dev/f/" } # the second address, for the big files (tools/far.mjs)
@@ -10,14 +12,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir _site && cp -r index.html src vendor assets hyper _site/ && touch _site/.nojekyll && node tools/files.mjs _site "$FAR" && node tools/far.mjs make _site _far https://jamescarpenter1989.github.io/Nan-game/hyper/files.json
+      - run: mkdir _site && cp -r index.html src vendor assets hyper _site/ && touch _site/.nojekyll && node tools/files.mjs _site ${{ inputs.home && ' ' || '"$FAR"' }}
+      - if: ${{ !inputs.home }}
+        run: node tools/far.mjs make _site _far https://jamescarpenter1989.github.io/Nan-game/hyper/files.json
       # the big files first, every one checked, and only then the game that asks for them
       - name: Big files to the second address
+        if: ${{ !inputs.home }}
         working-directory: _far
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
         run: npx --yes wrangler@4.177.0 deploy
-      - run: node tools/far.mjs check _site
-      # hyper/assets is still copied here as well, as a way back. Before the site passes 1 GB: rm -rf _site/hyper/assets
+      - name: Every big file is there and whole, so this site need not carry it too
+        if: ${{ !inputs.home }}
+        run: node tools/far.mjs check _site && rm -rf _site/hyper/assets
+      - run: du -sm _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with: { path: _site }
