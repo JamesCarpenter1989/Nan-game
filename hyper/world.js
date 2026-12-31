@@ -274,7 +274,7 @@ export async function loadWorld(ctx, env, o) {
 
   /* ---------- geometry ---------- */
   const pieces = [[J, o.base], ...more, ...(JH ? [[JH, BH]] : []), ...JS.filter((q) => q)];
-  const root = new THREE.Group(); root.name = 'hyper'; scene.add(root);
+  const root = new THREE.Group(); root.name = 'hyper'; scene.add(root); scene.updateMatrix(); scene.matrixAutoUpdate = root.matrixAutoUpdate = false; // neither ever moves; left on, three works out the place of every one of the 2,000 things below them again for each picture
   const SZ = { pos: [8, 4, Uint16Array, 0], nrm: [4, 4, Int8Array, 1], uv: [4, 2, Uint16Array, 0], tint: [4, 4, Uint8Array, 1], aux: [4, 4, Uint8Array, 1], b0: [4, 4, Uint8Array, 1], b1: [4, 4, Uint8Array, 1], b2: [4, 4, Uint8Array, 1], b3: [4, 4, Uint8Array, 1], b4: [4, 4, Uint8Array, 1] };
   const NAME = { pos: 'position', nrm: 'normal' };
   const newCars = !o.low && new URLSearchParams(location.search).get('cars') !== '1'; let probeFn = null; const parked = newCars ? await createCars(TB, { pic: unpackPic, head: U, renderer, bikes: new URLSearchParams(location.search).get('bikes') !== '1', probeAt: (...a) => probeFn(...a), extra: (J.alone ? J.cars || [] : []).concat(more.flatMap((q) => (q[0].cars || []).filter((c) => !(sideOf(q[0]) && cutOut(sideOf(q[0]), c.p[0], c.p[2])))).concat(JS.flatMap((q) => q?.[0].cars || []))), keep: J.alone ? () => false : J2 ? (x, z) => !old(x, z) : null }) : null;
@@ -470,7 +470,7 @@ export async function loadWorld(ctx, env, o) {
   }
   const F6n = F6.map((v) => v.clone()), f6at = new V3(1e9, 0, 0);
   const lm = (v) => v.x * 0.25 + v.y * 0.6 + v.z * 0.15, foc = new V3(), cp = new V3(), whoL = new V3(), SH = J.sunh || [6.9, 8.8, 12.4, 16, 17.9]; let whoV = 0, adapt = 1, ver = -1, preEnv = 1, envSeen = null, fr = 0, wantCap = false, T = 0, capPre = 1, nearT = 0;
-  probeFn = probeAt; if (parked) root.add(parked.group);
+  probeFn = probeAt; if (parked) { root.add(parked.group); parked.group.updateMatrixWorld(true); parked.group.updateMatrixWorld = () => {}; } // parked for good
   function solveHour() { // everything that only changes with the clock
     ver = S.version; const h = ctx.env.hour, el = S.sunEl; let i = 0; while (i < 3 && h > SH[i + 1]) i++; const f = clamp((h - SH[i]) / (SH[i + 1] - SH[i]), 0, 1), sunUp = clamp((el + 1.5) / 3, 0, 1), w = [0, 0, 0, 0, 0]; w[i] = 1 - f; w[i + 1] += f;
     if (el > -2.5) U.uSun.value.setRGB(S.sunE.x, S.sunE.y, S.sunE.z); else U.uSun.value.setRGB(S.keyC.x, S.keyC.y, S.keyC.z); const kk = el > -2.5 ? sunUp : 0.35; // moon: borrow a little generic bounce
@@ -493,7 +493,7 @@ export async function loadWorld(ctx, env, o) {
   const glints = lampSet(U.uLP.value.slice(0, 5), U.uLC.value.slice(0, 5)), halos = lampSet(L.lp, L.lc), lampAt = new V3(1e9, 0, 0);
   function nearLamps() {
     ctx.camera.getWorldPosition(cp); const jump = lampAt.distanceToSquared(cp) > 400; lampAt.copy(cp);
-    if (jump || (fr & 7) === 0) { const s = new Map(lamps.map((l) => [l, (l.g ? U.uLb.value : U.uLa.value) * (l.c.x + l.c.y + l.c.z) / (l.p.distanceToSquared(cp) + 60)])); for (const q of [glints, halos]) q.aim([...lamps].sort((a, b) => s.get(b) * (q.held(b) ? 1.08 : 1) - s.get(a) * (q.held(a) ? 1.08 : 1))); }
+    if (jump || (fr & 7) === 0) { for (const l of lamps) l.s = (l.g ? U.uLb.value : U.uLa.value) * (l.c.x + l.c.y + l.c.z) / (l.p.distanceToSquared(cp) + 60); const top = [...lamps].sort((a, b) => b.s - a.s).slice(0, 16); for (const q of [glints, halos]) { const v = (l) => l.s * (q.held(l) ? 1.08 : 1); q.aim([...top].sort((a, b) => v(b) - v(a))); } }
     glints.step(dT, jump); halos.step(dT, jump);
   }
   function grade() { { const p = ctx.camera.position; for (const [m, x, z] of hills) { m.position.x = x + p.x; m.position.z = z + p.z; m.updateMatrix(); } if (plain0) { plain0.position.set(p.x, -0.7, p.z); plain0.updateMatrix(); } }
