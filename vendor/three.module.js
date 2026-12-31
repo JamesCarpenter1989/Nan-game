@@ -2402,6 +2402,10 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
+		if ( state.fixed === true && forceUpdate === false ) return;
+
+		if ( geometry.fixed !== undefined ) state.fixed = true;
+
 		updateBuffers = needsUpdate( object, geometry, program, index );
 
 		if ( updateBuffers ) saveCache( object, geometry, program, index );
@@ -4790,6 +4794,9 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 		const frame = info.render.frame;
 
 		const geometry = object.geometry;
+
+		if ( geometry.fixed === 2 ) return geometry; // Nan: a packed street (hyper/multi.js), on the chip for good
+
 		const buffergeometry = geometries.get( object, geometry );
 
 		// Update once per frame
@@ -4797,6 +4804,8 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
 		if ( updateMap.get( buffergeometry ) !== frame ) {
 
 			geometries.update( buffergeometry );
+
+			if ( geometry.fixed === 1 ) geometry.fixed = 2;
 
 			updateMap.set( buffergeometry, frame );
 
@@ -5302,9 +5311,33 @@ function copyArray( a, b ) {
 
 }
 
+// Nan: true when this list is what the chip already has; otherwise it is remembered
+function sameList( u, data ) {
+
+	if ( u.sent === undefined || u.sent.length !== data.length ) {
+
+		u.sent = new Float32Array( data );
+		return false;
+
+	}
+
+	const sent = u.sent;
+	let i = 0;
+	const l = data.length;
+
+	while ( i < l && sent[ i ] === data[ i ] ) i ++;
+
+	if ( i === l ) return true;
+
+	for ( ; i < l; i ++ ) sent[ i ] = data[ i ];
+
+	return false;
+
+}
+
 // Texture unit allocation
 
-function allocTexUnits( textures, n ) {
+function allocTexUnits( textures, n, v, last ) {
 
 	let r = arrayCacheI32[ n ];
 
@@ -5317,7 +5350,7 @@ function allocTexUnits( textures, n ) {
 
 	for ( let i = 0; i !== n; ++ i ) {
 
-		r[ i ] = textures.allocateTextureUnit();
+		r[ i ] = textures.allocateTextureUnit( v[ i ], last[ i ] );
 
 	}
 
@@ -5746,7 +5779,7 @@ function initShadowTexture( texture ) {
 function setValueT1( gl, v, textures ) {
 
 	const cache = this.cache;
-	const unit = textures.allocateTextureUnit();
+	const unit = textures.allocateTextureUnit( v, cache[ 0 ] );
 
 	if ( cache[ 0 ] !== unit ) {
 
@@ -5774,7 +5807,7 @@ function setValueT1( gl, v, textures ) {
 function setValueT3D1( gl, v, textures ) {
 
 	const cache = this.cache;
-	const unit = textures.allocateTextureUnit();
+	const unit = textures.allocateTextureUnit( v, cache[ 0 ] );
 
 	if ( cache[ 0 ] !== unit ) {
 
@@ -5790,7 +5823,7 @@ function setValueT3D1( gl, v, textures ) {
 function setValueT6( gl, v, textures ) {
 
 	const cache = this.cache;
-	const unit = textures.allocateTextureUnit();
+	const unit = textures.allocateTextureUnit( v, cache[ 0 ] );
 
 	if ( cache[ 0 ] !== unit ) {
 
@@ -5818,7 +5851,7 @@ function setValueT6( gl, v, textures ) {
 function setValueT2DArray1( gl, v, textures ) {
 
 	const cache = this.cache;
-	const unit = textures.allocateTextureUnit();
+	const unit = textures.allocateTextureUnit( v, cache[ 0 ] );
 
 	if ( cache[ 0 ] !== unit ) {
 
@@ -5889,6 +5922,8 @@ function getSingularSetter( type ) {
 
 function setValueV1fArray( gl, v ) {
 
+	if ( sameList( this, v ) ) return;
+
 	gl.uniform1fv( this.addr, v );
 
 }
@@ -5899,6 +5934,8 @@ function setValueV2fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 2 );
 
+	if ( sameList( this, data ) ) return;
+
 	gl.uniform2fv( this.addr, data );
 
 }
@@ -5907,6 +5944,8 @@ function setValueV3fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 3 );
 
+	if ( sameList( this, data ) ) return;
+
 	gl.uniform3fv( this.addr, data );
 
 }
@@ -5914,6 +5953,8 @@ function setValueV3fArray( gl, v ) {
 function setValueV4fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 4 );
+
+	if ( sameList( this, data ) ) return;
 
 	gl.uniform4fv( this.addr, data );
 
@@ -5933,6 +5974,8 @@ function setValueM3Array( gl, v ) {
 
 	const data = flatten( v, this.size, 9 );
 
+	if ( sameList( this, data ) ) return;
+
 	gl.uniformMatrix3fv( this.addr, false, data );
 
 }
@@ -5940,6 +5983,8 @@ function setValueM3Array( gl, v ) {
 function setValueM4Array( gl, v ) {
 
 	const data = flatten( v, this.size, 16 );
+
+	if ( sameList( this, data ) ) return;
 
 	gl.uniformMatrix4fv( this.addr, false, data );
 
@@ -6010,7 +6055,7 @@ function setValueT1Array( gl, v, textures ) {
 
 	const n = v.length;
 
-	const units = allocTexUnits( textures, n );
+	const units = allocTexUnits( textures, n, v, cache );
 
 	if ( ! arraysEqual( cache, units ) ) {
 
@@ -6046,7 +6091,7 @@ function setValueT3DArray( gl, v, textures ) {
 
 	const n = v.length;
 
-	const units = allocTexUnits( textures, n );
+	const units = allocTexUnits( textures, n, v, cache );
 
 	if ( ! arraysEqual( cache, units ) ) {
 
@@ -6070,7 +6115,7 @@ function setValueT6Array( gl, v, textures ) {
 
 	const n = v.length;
 
-	const units = allocTexUnits( textures, n );
+	const units = allocTexUnits( textures, n, v, cache );
 
 	if ( ! arraysEqual( cache, units ) ) {
 
@@ -6106,7 +6151,7 @@ function setValueT2DArrayArray( gl, v, textures ) {
 
 	const n = v.length;
 
-	const units = allocTexUnits( textures, n );
+	const units = allocTexUnits( textures, n, v, cache );
 
 	if ( ! arraysEqual( cache, units ) ) {
 
@@ -9788,6 +9833,8 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 		if ( object.visible === false ) return;
 
+		if ( object.hull !== undefined && ( _face === 2 || ( _wide && _slice > 0 ) || _frustum.intersectsSphere( object.hull ) === false ) ) return; // Nan: parked cars, none of which this slice needs
+
 		const visible = object.layers.test( layers );
 
 		if ( visible && ( object.isMesh || object.isLine || object.isPoints ) ) {
@@ -10837,6 +10884,13 @@ function WebGLState( gl, extensions ) {
 
 	}
 
+	function boundTo( webglSlot ) { // Nan: the picture this unit holds now
+
+		const boundTexture = currentBoundTextures[ webglSlot ];
+		return boundTexture === undefined ? undefined : boundTexture.texture;
+
+	}
+
 	function unbindTexture() {
 
 		const boundTexture = currentBoundTextures[ currentTextureSlot ];
@@ -11222,6 +11276,7 @@ function WebGLState( gl, extensions ) {
 		setScissorTest: setScissorTest,
 
 		activeTexture: activeTexture,
+		boundTo: boundTo,
 		bindTexture: bindTexture,
 		unbindTexture: unbindTexture,
 		compressedTexImage2D: compressedTexImage2D,
@@ -11803,9 +11858,16 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	let textureUnits = 0;
 
+	// Nan: nearly every paint uses the same shadow, light and sky pictures. Each picture keeps the unit it is bound to for as long as it can;
+	// a new one takes the unit its paint used before, or else the one that has gone unused the longest. Never one this very draw needs, and not one
+	// whose picture is asked for again and again (unitHits) while there is another.
+	const unitUsed = new Int32Array( capabilities.maxTextures ), unitHits = new Int32Array( capabilities.maxTextures );
+	let unitTurn = 1;
+
 	function resetTextureUnits() {
 
 		textureUnits = 0;
+		unitTurn ++;
 
 	}
 
@@ -11821,7 +11883,44 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function allocateTextureUnit() {
+	function allocateTextureUnit( texture, last ) { // last: the unit this paint read from before
+
+		if ( textureUnits < unitUsed.length ) {
+
+			textureUnits ++;
+
+			const own = texture ? properties.get( texture ) : null;
+			let unit = - 1;
+
+			if ( own !== null && own.unit !== undefined && own.__webglTexture !== undefined && state.boundTo( _gl.TEXTURE0 + own.unit ) === own.__webglTexture ) {
+
+				unit = own.unit;
+				unitHits[ unit ] ++;
+
+			} else {
+
+				if ( last !== undefined && unitUsed[ last ] !== unitTurn && unitHits[ last ] < 6 ) unit = last;
+
+				for ( let any = 0; unit < 0 && any < 2; any ++ ) for ( let i = 0, old = unitTurn; i < unitUsed.length; i ++ ) if ( unitUsed[ i ] < old && ( any === 1 || unitHits[ i ] < 6 ) ) {
+
+					old = unitUsed[ i ];
+					unit = i;
+
+				}
+
+				if ( unit >= 0 ) unitHits[ unit ] = 0;
+
+			}
+
+			if ( unit >= 0 ) {
+
+				unitUsed[ unit ] = unitTurn;
+				if ( own !== null ) own.unit = unit;
+				return unit;
+
+			}
+
+		}
 
 		const textureUnit = textureUnits;
 
@@ -18175,6 +18274,8 @@ class WebGLRenderer {
 
 			if ( object.visible === false || object.shadowOnly === true ) return; // shadowOnly: casts its shadow, is not drawn
 
+			if ( object.hull !== undefined && camera.isArrayCamera !== true && _frustum.intersectsSphere( object.hull ) === false ) return; // Nan: nothing in this group is in view
+
 			const visible = object.layers.test( camera.layers );
 
 			if ( visible ) {
@@ -18698,8 +18799,6 @@ class WebGLRenderer {
 
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
 
-			textures.resetTextureUnits();
-
 			const fog = scene.fog;
 			const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
 			const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace : ( _currentRenderTarget.isXRRenderTarget === true ? _currentRenderTarget.texture.colorSpace : ColorManagement.workingColorSpace );
@@ -18960,6 +19059,8 @@ class WebGLRenderer {
 				}
 
 			}
+
+			if ( refreshMaterial ) textures.resetTextureUnits(); // Nan: otherwise the pictures of the last draw are still in use
 
 			// Pre-allocate texture units for shadow samplers before setting data textures
 			if ( materialProperties.needsLights ) {
