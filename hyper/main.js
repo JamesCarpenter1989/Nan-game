@@ -50,7 +50,7 @@ const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
 const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
-const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) { q.userData.nearShadow = true; if (street.warmUp) q.receiveShadow = mode === 'viewer'; } }); }; let slimmed = Promise.resolve(); const trim = () => { own(); return slimmed = slimmed.then(() => lod?.slim(bike.group, rider.group, mode === 'ride' || mode === 'walk', mode)).catch((e) => console.warn('slim', e)); }; // you and the bike never need the far shadow picture
+const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); street.settle?.(); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) { q.userData.nearShadow = true; if (street.warmUp) q.receiveShadow = mode === 'viewer'; } }); }; let slimmed = Promise.resolve(); const trim = () => { own(); return slimmed = slimmed.then(() => lod?.slim(bike.group, rider.group, mode === 'ride' || mode === 'walk', mode)).catch((e) => console.warn('slim', e)); }; // you and the bike never need the far shadow picture
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 let toastT = 0;
