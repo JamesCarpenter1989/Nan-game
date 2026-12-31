@@ -35,7 +35,7 @@ export function createTraffic(lanes, cars, { people = [], rnd = Math.random } = 
   const room = (c, aim, a, b, g = 0.3) => { const L = c.L; for (let s = Math.max(0, a); s < Math.min(L.len, b); s += 1) if (aim + c.hw + g > L.get(L.l, s) || c.hw + g - aim > L.get(L.r, s)) return false; return true; };
   const slow = (b) => b.who !== 'car' && Math.hypot(b.vx, b.vz) < 1.6;
   function drive(c, dt, me) {
-    const L = c.L, top = c.hl, far = 14 + c.v * c.v / 4.4 + top; let want = L.get(L.v, c.s) * c.pace, need = 0; c.why = '';
+    const L = c.L, top = c.hl, far = 18 + c.v * c.v / 4.4 + top; let want = L.get(L.v, c.s) * c.pace, need = 0; c.why = '';
     if ((c.plan -= dt) <= 0) { c.plan = 0.2; // is there a way round somebody who is standing in the road?
       const back = Math.abs(c.off) > 0.05 || c.aim ? -top - 1.2 : 0; const d0 = clear(c, 0, 34, back), h = clear.hit;
       if (!h || !slow(h)) { if (!h || d0 > top + 5) c.aim = 0; } else if (d0 > 26 || (c.aim && d0 > top + 4 && !room(c, c.aim, c.s, c.s + 8 + c.v))) c.aim = 0; else if (d0 < 23) { const now = clear(c, c.aim, 26, c.aim ? 0 : 0); if (!(c.aim && now > 24)) { // measured across the lane from the one in the way
@@ -45,7 +45,7 @@ export function createTraffic(lanes, cars, { people = [], rnd = Math.random } = 
             pick = o; break; }
           c.aim = pick === null ? (Math.abs(c.off) > 0.3 && c.v > 0.5 ? c.aim : 0) : pick; } } }
     const d = clear(c, c.aim, far, top * 0.4), h = clear.hit;
-    if (h) { const mine = c.h, vo = Math.max(0, -h.vx * Math.sin(mine) - h.vz * Math.cos(mine)), to = -(h.vx * -Math.sin(mine) + h.vz * -Math.cos(mine)), gap = d - top - (h.who === 'car' ? 1.4 : c.b ? 1.7 : 3.0) - Math.max(0, to) * 0.9; want = Math.min(want, gap > 0 ? Math.sqrt(vo * vo + 2 * 2.2 * gap) : Math.max(0, vo + gap * 1.2)); c.why = h.who; if (gap < -0.6 && vo < 0.3) want = 0; const close = c.v - vo + Math.max(0, to); need = close > 0.05 ? close * close / (2 * Math.max(0.05, d - top - 0.7)) : 0; }
+    if (h) { const mine = c.h, vo = Math.max(0, -h.vx * Math.sin(mine) - h.vz * Math.cos(mine)), to = -(h.vx * -Math.sin(mine) + h.vz * -Math.cos(mine)), behind = h.who === 'me' && !me.foot && Math.cos(c.h - me.h) > 0.3 /* he is seen from behind: whoever waits for him waits behind that view, not in it */, gap = d - top - (h.who === 'car' ? 1.4 : behind ? 5.6 : c.b ? 1.7 : 3.0) - Math.max(0, to) * 0.9; want = Math.min(want, gap > 0 ? Math.sqrt(vo * vo + 2 * 2.2 * gap) : Math.max(0, vo + gap * 1.2)); c.why = h.who; if (gap < -0.6 && vo < 0.3) want = 0; const close = c.v - vo + Math.max(0, to); need = close > 0.05 ? close * close / (2 * Math.max(0.05, d - top - 0.7)) : 0; }
     if (Math.abs(c.off) > 0.3 && !room(c, c.off, c.s + top, c.s + top + 1 + c.v * c.v / 5, 0.12)) { want = 0; c.why = 'room'; }
     for (const { q, a, b } of L.zones) { const Z = hold[q], i = Z.indexOf(c), de = a - c.s - top; if (c.s - top > b) { if (i >= 0) Z.splice(i, 1); continue; } if (i >= 0) continue; if (de < 6 + c.v * c.v / 4 + 2) { if (!Z.some((o) => ZONES[q].not(o.L.name, L.name))) Z.push(c); else { want = Math.min(want, Math.sqrt(4.4 * Math.max(0, de - 0.5))); c.why = 'turn'; } } }
     if (c.b && want < 0.4 && c.v < 0.4) want = 0;
