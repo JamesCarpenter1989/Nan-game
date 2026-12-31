@@ -7,7 +7,7 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
   const inBox = (I, a, b, g = 0) => a > I[0] - g && a < I[1] + g && b > I[2] - g && b < I[3] + g;
   const LOW = W ? Math.max(...W.floors.filter((f) => f[4] < W.ramps[0][4] + 0.3 && inBox(W.inside, f[0] + 0.3, f[2] + 0.3)).map((f) => f[3])) - 0.02 : 0;
   function floor(x, z, y) { // the highest thing he can step on from where he stands
-    let h = ctx.heightAt(x, z); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; const under = y < W.ramps[0][4] + 1.2 && b > LOW; if (h > top || (inBox(W.inside, a, b) && !under)) h = -99; // indoors the garden's own ground does not count (the lower floor stops short of the upper one: past its doors it is garden)
+    let h = ctx.heightAt(x, z); if (x > -262 && z < -690 && street.floorAt) h = Math.max(h, street.floorAt(x, z, y + UP)); if (!W) return h; const [a, b] = loc(x, z), top = y + UP; const under = y < W.ramps[0][4] + 1.2 && b > LOW; if (h > top || (inBox(W.inside, a, b) && !under)) h = -99; // indoors the garden's own ground does not count (the lower floor stops short of the upper one: past its doors it is garden)
     for (const f of W.floors) if (inBox(f, a, b) && f[4] <= top && f[4] > h) h = f[4];
     for (const f of W.ramps) if (inBox(f, a, b)) { const q = f[4] + (f[5] - f[4]) * (a - f[0]) / (f[1] - f[0]); if (q <= top + 0.1 && q > h) h = q; }
     return h; }
