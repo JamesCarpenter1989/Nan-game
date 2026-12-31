@@ -1,4 +1,4 @@
-// Realism test: the station corner and Ik & Im's house. Same bike, rider, controls and sky as the game (../src); own world.
+// Realism test: the station corner and the teak house. Same bike, rider, controls and sky as the game (../src); own world.
 import * as THREE from 'three';
 import { createCtx } from '../src/core/ctx.js';
 import { createControls } from './controls.js';
@@ -31,11 +31,11 @@ ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it w
 // ---------- loading screen ----------
 let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.width = loadMax * 100 + '%'; if (what) $('what').textContent = what; }
 // the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
-const HOUSE = Q.get('at') === 'house', TITLE = !HOUSE && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
+const HOUSE = Q.get('at') === 'house', CAFES = Q.get('at') === 'cafes' /* Horizon Harvest and Huan Hung Tor: a place of their own, no road leads there yet */, TITLE = !HOUSE && !CAFES && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
 if (TITLE) document.body.classList.add('home');
 
 // ---------- modules ----------
-const LOW = Q.get('q') === 'low', HOUSE_ALONE = HOUSE && Q.has('alone');
+const LOW = Q.get('q') === 'low', ALONE = CAFES || (HOUSE && Q.has('alone'));
 const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = await Promise.all([
   import('../src/env/env.js'), import('./world.js'), import('../src/player/bike.js'), import('../src/player/rider.js'),
 ]);
@@ -43,8 +43,8 @@ const env = createEnvironment(ctx);
 env.setHour(9);
 const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 let lightOn; const town = { head: (...a) => street.head(...a) }, early = P2 && new Promise((r) => { lightOn = r; }).then(async (u) => { town.uniforms = u; const [b, r] = await Promise.all([import('../src/player2/bike.js'), import('../src/player2/rider.js')]); return Promise.all([b.loadBike(ctx, { ride: true, street: town, env: () => town.mats?.carpaint?.envMap }), r.loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: u })]); }); if (early) early.catch(() => {}); // you and the bike get ready while the streets are being built
-const folk = !LOW && !HOUSE_ALONE && !Q.has('notown') ? import('./town.js').then(async (m) => ({ m, data: await m.fetchTown() })).catch((e) => { console.warn('no townspeople', e); return null; }) : null; // the people and the traffic come along while the streets are being built; without them the game goes on
-const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE && Q.has('alone') ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
+const folk = !LOW && !ALONE && !Q.has('notown') ? import('./town.js').then(async (m) => ({ m, data: await m.fetchTown() })).catch((e) => { console.warn('no townspeople', e); return null; }) : null; // the people and the traffic come along while the streets are being built; without them the game goes on
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (CAFES ? './hyper/assets/cf/' : ALONE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : CAFES ? [-173, -1537] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); Object.setPrototypeOf(town, street);
 const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
@@ -149,7 +149,7 @@ function setMode(m) {
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; e.currentTarget.classList.toggle('sel', !m); };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
-$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE) location.href = location.pathname; else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town';
+$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE || CAFES) location.href = location.pathname; else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town'; $('hCafes').onclick = () => { location.href = location.pathname + '?at=cafes'; };
 $('footBtn').onclick = () => { menu(false); if (mode === 'walk') setMode('ride'); else if (Math.abs(bike.state.speed) < 0.6) setMode('walk'); else toast('', 'Stop the bike first'); };
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
