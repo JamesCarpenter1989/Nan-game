@@ -279,10 +279,16 @@ export async function loadBike(ctx, o = {}) {
   }
   function place(x, z, heading = 0) { state.x = x; state.z = z; state.heading = heading; state.speed = 0; state.lean = 0; state.steer = 0; phys.accel = 0; phys.reversing = false; phys.revT = 0; phys.reset?.(); sync(0); }
   sync(0);
-  return {
-    group, state, update, place,
+  // where the grips, seat and tank are now, in a space that turns with the bike but stays upright: it may lean on its stand, stand on a slope, and have its bars turned
+  const nowA = { seat0: null }, rakeB = qRake.clone().invert(), tilt = new THREE.Quaternion();
+  function anchorsNow() {
+    const A = api.anchors; tilt.setFromAxisAngle(Y, -state.heading).multiply(group.quaternion); for (const k in A) (nowA[k] ||= V(0, 0, 0)).copy(A[k]); nowA.seat0 = A.seat; (nowA.tank ||= V(0, 0, 0)).set(0.03, 1.0, 0.13); nowA.tilt = tilt;
+    for (const k of ['gripL', 'gripR']) nowA[k].sub(piv).applyQuaternion(rakeB).applyQuaternion(steerG.quaternion).add(piv); for (const k in nowA) if (k !== 'seat0' && k !== 'tilt') nowA[k].applyQuaternion(tilt); return nowA; }
+  const api = {
+    group, state, update, place, anchorsNow, get slope() { return ground.pitch; },
     anchors: { seat: V(0, 0.785, 0.38), gripL: V(-0.32, 1.02, -0.258), gripR: V(0.32, 1.02, -0.258), pegL: V(-0.24, 0.31, 0.075), pegR: V(0.24, 0.31, 0.075), gloves: V(0, 0.8425, 0.60) },
     sound: { start: () => engine.start(), stop: () => engine.stop(), mute: (v) => engine.mute(v), stand: () => engine.stand() },
     tune: TUNE, physics: phys, engine, materials: mats, tris: J.tris, probe: () => ({ face, live, cap: live >= 0 ? store[live].cap : null }), setPark: (k) => { parked = k > 0.5; park = k; },
   };
+  return api;
 }
