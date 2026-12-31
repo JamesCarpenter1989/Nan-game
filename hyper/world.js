@@ -94,7 +94,7 @@ export async function loadWorld(ctx, env, o) {
   let done = 0, total = 1; const step = () => { done++; o.progress?.(Math.min(1, done / total)); };
   const tex = (name, srgb, clampUV) => texCache[name] ||= (async () => {
     total++;
-    const t = o.dev ? await tl.loadAsync(TB + 'tex/' + name + (/^(signs[23456789]?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(TB + 'tex/' + name + '.ktx2');
+    const t = o.dev ? await tl.loadAsync(TB + 'tex/' + name + (/^(signs[023456789]?|chain|leaf_.*)_c$/.test(name) ? '.png' : '.jpg')) : await ktx.loadAsync(TB + 'tex/' + name + '.ktx2');
     if (o.dev) t.flipY = false;
     t.wrapS = t.wrapT = clampUV ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; step(); return t;
   })();
@@ -258,7 +258,7 @@ export async function loadWorld(ctx, env, o) {
     const car = !o.low && (name === 'carpaint' || name === 'carglass'), lite = leaf && !oldLeaf, m = lite ? new THREE.MeshBasicMaterial() : new (car ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ roughness: d.rough, metalness: d.metal, envMapIntensity: 1 });
     m.shadowSide = THREE.DoubleSide; m.name = name; if (name === 'mud') m.roughness *= 1.6; /* dry earth: its picture made it shine like snow under a low moon */ m.defines = lite ? {} : { STANDARD: '' }; if (H) m.defines.SHADE = ''; if (car) Object.assign(m.defines, { PHYSICAL: '', BAKED: '' });
     if (d.set) {
-      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'signs4' || d.set === 'signs5' || d.set === 'signs6' || d.set === 'signs8' || d.set === 'signs9' || d.set === 'signs7' || d.set === 'chain';
+      const signs = d.set === 'signs' || d.set === 'signs2' || d.set === 'signs3' || d.set === 'signs4' || d.set === 'signs5' || d.set === 'signs6' || d.set === 'signs8' || d.set === 'signs9' || d.set === 'signs0' || d.set === 'signs7' || d.set === 'chain';
       if (!signs && !leaf) m.defines.MACRO = ''; if (H && /^(mud|grass|soil)/.test(name)) m.defines.BREAK = '';
       if (leaf) m.defines.LEAFY = '';
       loads.push(tex(d.set + '_c', true).then((x) => { m.map = x; m.needsUpdate = true; }));
@@ -371,7 +371,7 @@ export async function loadWorld(ctx, env, o) {
   const span = (K, x, z) => { const g = K === JH ? [-428, -283, -773, -669] : K.ground; return Math.hypot(Math.max(g[0] - x, 0, x - g[1]), Math.max(g[2] - z, 0, z - g[3])); };
   const held = new Map(), bin = (pc, f) => { const k = pc[1] + f, q = held.get(k); if (q) { held.delete(k); return q; } return bin0(pc, f); }, ahead1 = (pc, f) => { const k = pc[1] + f; if (f && !held.has(k)) { const q = bin0(pc, f); q.catch(() => {}); held.set(k, q); } }; // during the start the next file is already on its way while this one is being built
   const bin0 = async (pc, f) => { const r = await fetch(pc[1] + f + (pc[0].z ? '.z' : '')); if (!r.ok) throw new Error('missing ' + f); return pc[0].z ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : r.arrayBuffer(); }; // the geometry travels squeezed
-  plantsOf = createPlants({ base: o.base + 'lib/', bin: bin0, unpack });
+  plantsOf = createPlants({ base: TB + 'lib/', bin: bin0, unpack });
   // ---- merging: what addMesh made goes into the street's shared buffers, one mesh per paint
   // the twin of a paint that can be half there: a fine pattern of dots, the other shape of the same thing filling exactly the dots this one leaves out
   const twins = new Map(), fader = (m) => { if (o.low || !renderer.getContext().getExtension('WEBGL_multi_draw')) return null; let v = twins.get(m); if (v) return v; v = m.clone(); v.name = m.name; v.defines = { ...m.defines, FADE: '' }; v.extensions = { multiDraw: true };
