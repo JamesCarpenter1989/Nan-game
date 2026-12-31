@@ -8,6 +8,8 @@ const WORK = () => {
     const { e, id } = q, n = e.n2, pos = new Uint16Array(n * 4), nrm = new Int8Array(n * 4), uv = new Uint16Array(n * 2), out = {}; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) out[k] = new Uint8Array(n * 4);
     const { tint, aux, b0, b1, b2, b3, b4 } = out, idx = new Uint32Array(e.i), l1 = e.l1 && new Uint32Array(e.l1[2]), l2 = e.l2 && new Uint32Array(e.l2[2]), sh = e.sh && new Uint32Array(e.si); let o = 0, oi = 0, o1 = 0, o2 = 0, os = 0;
     const F = new Float32Array(q.rec), H = new Int16Array(q.rec), L = new Float32Array(20), W = new Float32Array(300), h = new Float32Array(15), byte = (v) => (v <= 0 ? 0 : v >= 255 ? 255 : v + 0.5), enc = (v, s) => byte(Math.sqrt(v > 0 ? v / s : 0) * 255);
+    // trees throw their shade with the first sixth of the list (world.js): put the first sixth of every tree there, or only the first tree of a group has a shadow
+    const shade = e.tree && e.mat.startsWith('leaf_'); let os6 = 0; if (shade) for (const [t] of e.inst) oi += Math.floor(LIB.get((e.near ? 'n' : 'b') + t).d.idx.length / 18) * 3;
     e.inst.forEach(([t], w) => {
       const T = LIB.get((e.near ? 'n' : 'b') + t), E = T.e, d = T.d, R = w * REC / 4, px = F[R + 1], py = F[R + 2], pz = F[R + 3], s = F[R + 5], c = Math.cos(F[R + 4]), z_ = Math.sin(F[R + 4]), tr = Math.sqrt(F[R + 6]), tg = Math.sqrt(F[R + 7]), tb = Math.sqrt(F[R + 8]), [x0, y0, z0, x1, y1, z1] = T.box, [sx, sz] = T.spot, m = E.n2;
       for (let k = 0; k < 300; k++) W[k] = H[w * REC / 2 + 58 + k] / 32512 * F[R + 9 + k % 20];
@@ -24,7 +26,7 @@ const WORK = () => {
         b0[b] = enc(L[0] * B(d.b0[a], 1.5), 1.5); b0[b + 1] = enc(L[1] * B(d.b0[a + 1], 1.5), 1.5); b0[b + 2] = enc(L[2] * B(d.b0[a + 2], 1.5), 1.5); b0[b + 3] = byte(L[3] * vis * 255);
         for (let k = 0; k < 4; k++) b1[b + k] = enc(L[6 + k] * B(d.b1[a + k], 1), 1); b2[b] = enc(L[10] * B(d.b2[a], 1), 1); const mx = Math.max(L[11], L[12], L[13], 1e-3); for (let k = 0; k < 3; k++) b2[b + 1 + k] = enc(L[11 + k] / mx, 1);
         for (let k = 0; k < 3; k++) { b3[b + k] = enc(L[14 + k] * lam, 8); b4[b + k] = enc(L[17 + k] * lam, 8); } b3[b + 3] = byte(L[4] * Math.max(d.b3[a + 3] / 255, 0.004) * 255); b4[b + 3] = byte(L[5] * 255); }
-      const put = (to, at, from, cnt) => { for (let i = 0; i < cnt; i++) to[at + i] = from[i] + o; return at + cnt; }, A = d.l1 || d.idx, B2 = d.l2 || A; oi = put(idx, oi, d.idx, d.idx.length); if (l1) o1 = put(l1, o1, A, A.length); if (l2) o2 = put(l2, o2, B2, B2.length);
+      const put = (to, at, from, cnt) => { for (let i = 0; i < cnt; i++) to[at + i] = from[i] + o; return at + cnt; }, A = d.l1 || d.idx, B2 = d.l2 || A; { const n6 = shade ? Math.floor(d.idx.length / 18) * 3 : 0; for (let i = 0; i < n6; i++) idx[os6 + i] = d.idx[i] + o; os6 += n6; oi = put(idx, oi, n6 ? d.idx.subarray(n6) : d.idx, d.idx.length - n6); } if (l1) o1 = put(l1, o1, A, A.length); if (l2) o2 = put(l2, o2, B2, B2.length);
       if (sh) os = d.sh ? put(sh, os, d.sh, d.sh.length) : put(sh, os, d.idx, e.mat.startsWith('leaf_') ? Math.floor(d.idx.length / 18) * 3 : d.idx.length); o += m; });
     const u8 = (a) => new Uint8Array(a.buffer), r = { pos: u8(pos), nrm: u8(nrm), uv: u8(uv), ...out, idx, ...(l1 ? { l1 } : {}), ...(l2 ? { l2 } : {}), ...(sh ? { sh } : {}) }; postMessage({ id, r }, Object.values(r).map((a) => a.buffer));
   };
