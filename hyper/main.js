@@ -31,11 +31,11 @@ ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it w
 // ---------- loading screen ----------
 let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.width = loadMax * 100 + '%'; if (what) $('what').textContent = what; }
 // the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
-const HOUSE = Q.get('at') === 'house', CAFES = Q.get('at') === 'cafes' /* Horizon Harvest and Huan Hung Tor: a place of their own, no road leads there yet */, TITLE = !HOUSE && !CAFES && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
+const HOUSE = Q.get('at') === 'house', CAFES = Q.get('at') === 'cafes' /* Horizon Harvest and Huan Hung Tor: the same streets, starting at their drive */, TITLE = !HOUSE && !CAFES && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
 if (TITLE) document.body.classList.add('home');
 
 // ---------- modules ----------
-const LOW = Q.get('q') === 'low', ALONE = CAFES || (HOUSE && Q.has('alone'));
+const LOW = Q.get('q') === 'low', ALONE = HOUSE && Q.has('alone');
 const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = await Promise.all([
   import('../src/env/env.js'), import('./world.js'), import('../src/player/bike.js'), import('../src/player/rider.js'),
 ]);
@@ -44,11 +44,11 @@ env.setHour(9);
 const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 let lightOn; const town = { head: (...a) => street.head(...a) }, early = P2 && new Promise((r) => { lightOn = r; }).then(async (u) => { town.uniforms = u; const [b, r] = await Promise.all([import('../src/player2/bike.js'), import('../src/player2/rider.js')]); return Promise.all([b.loadBike(ctx, { ride: true, street: town, env: () => town.mats?.carpaint?.envMap }), r.loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: u })]); }); if (early) early.catch(() => {}); // you and the bike get ready while the streets are being built
 const folk = !LOW && !ALONE && !Q.has('notown') ? import('./town.js').then(async (m) => ({ m, data: await m.fetchTown() })).catch((e) => { console.warn('no townspeople', e); return null; }) : null; // the people and the traffic come along while the streets are being built; without them the game goes on
-const street = await loadWorld(ctx, env, { base: Q.get('base') || (CAFES ? './hyper/assets/cf/' : ALONE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : CAFES ? [-173, -1537] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (ALONE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : CAFES ? [-173, -1537] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); Object.setPrototypeOf(town, street);
 const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
-const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : street.spawn;
+const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : CAFES && street.cafes ? street.cafes : street.spawn;
 bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
 const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); street.settle?.(); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) { q.userData.nearShadow = true; if (street.warmUp) q.receiveShadow = mode === 'viewer'; } }); }; let slimmed = Promise.resolve(); const trim = () => { own(); return slimmed = slimmed.then(() => lod?.slim(bike.group, rider.group, mode === 'ride' || mode === 'walk', mode)).catch((e) => console.warn('slim', e)); }; // you and the bike never need the far shadow picture
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
