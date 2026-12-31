@@ -35,7 +35,7 @@ const HOUSE = Q.get('at') === 'house', TITLE = !HOUSE && !['x', 'h', 'view', 'ho
 if (TITLE) document.body.classList.add('home');
 
 // ---------- modules ----------
-const LOW = Q.get('q') === 'low';
+const LOW = Q.get('q') === 'low', HOUSE_ALONE = HOUSE && Q.has('alone');
 const [{ createEnvironment }, { loadWorld }, { createBike }, { createRider }] = await Promise.all([
   import('../src/env/env.js'), import('./world.js'), import('../src/player/bike.js'), import('../src/player/rider.js'),
 ]);
@@ -43,6 +43,7 @@ const env = createEnvironment(ctx);
 env.setHour(9);
 const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 let lightOn; const town = { head: (...a) => street.head(...a) }, early = P2 && new Promise((r) => { lightOn = r; }).then(async (u) => { town.uniforms = u; const [b, r] = await Promise.all([import('../src/player2/bike.js'), import('../src/player2/rider.js')]); return Promise.all([b.loadBike(ctx, { ride: true, street: town, env: () => town.mats?.carpaint?.envMap }), r.loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: u })]); }); if (early) early.catch(() => {}); // you and the bike get ready while the streets are being built
+const folk = !LOW && !HOUSE_ALONE && !Q.has('notown') ? import('./town.js').then(async (m) => ({ m, data: await m.fetchTown() })).catch((e) => { console.warn('no townspeople', e); return null; }) : null; // the people and the traffic come along while the streets are being built; without them the game goes on
 const street = await loadWorld(ctx, env, { base: Q.get('base') || (HOUSE && Q.has('alone') ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); Object.setPrototypeOf(town, street);
 const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
@@ -121,6 +122,9 @@ function markOutfit(id) { curOutfit = id; for (const b of outfitsEl.children) b.
 markOutfit(curOutfit);
 const standSpot = new THREE.Vector3();
 const walk = (await import('./walk.js')).createWalk({ ctx, street, keys, rider, bike, scene, rest: () => CAMS[camI], onRide: () => setMode('ride') }); walk.onBike(() => walk.on());
+// the people and the traffic: one switch in Settings, kept for next time
+let people = null; { const f = street.traffic && await Promise.race([folk, new Promise((r) => setTimeout(r, 5000))]); /* on a line that hangs the ride does not wait for them */ if (f) try { people = await f.m.createTown({ ctx, street, scene, data: f.data, me: () => { const s = bike.state, w = mode === 'walk'; who.on = w || mode === 'ride'; who.foot = w; const x = w ? walk.p.x : s.x, z = w ? walk.p.z : s.z, t = performance.now(), d = (t - who.t) / 1000; if (w && d > 0.001 && d < 0.3) { who.vx = (x - who.x) / d; who.vz = (z - who.z) / d; } else who.vx = who.vz = 0; who.t = t; who.x = x; who.z = z; who.h = s.heading; who.v = s.speed; who.bike = w ? { x: s.x, z: s.z, h: s.heading } : null; return who; } }); } catch (e) { console.warn('no townspeople', e); } }
+const who = { x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, t: 0, on: false, foot: false, bike: null }, crowd = (on) => { people?.set(on); $('townBtn').textContent = on ? 'On' : 'Off'; $('townBtn').classList.toggle('sel', on); }; crowd(kept('town') !== 'off'); $('townBtn').onclick = () => { const on = kept('town') === 'off'; kept('town', on ? 'on' : 'off'); crowd(on); };
 function setMode(m) {
   if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; if (m === 'ride') camPos.copy(camera.position); /* the riding view carries on from here */ else camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
   if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); camOn = false; document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
@@ -217,7 +221,7 @@ function frame(now) {
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
-{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); await trim(); frame(); await street.warmUp(camera); } timer.update(); }
+{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); await trim(); frame(); await street.warmUp(camera); } people?.rest(); timer.update(); }
 renderer.setAnimationLoop(loop);
 // speed test: switches parts of the picture off one at a time and times each, to see what this phone finds heavy
 { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = $('speed'); let busy = false; box.onclick = () => { if (!busy) box.style.display = 'none'; };
@@ -226,7 +230,7 @@ renderer.setAnimationLoop(loop);
     const size = (q) => { renderer.setPixelRatio(q); renderer.setSize(innerWidth, innerHeight, false); }, T = street.test;
     try { street.perf.auto = false; const lv = street.perf.level; street.perf.level = 0;
       await run('Everything'); const ri = renderer.info.render, load = ri.calls + ' calls, ' + (ri.triangles / 1e6).toFixed(1) + 'M shapes'; out.load = load; await run('Half size', () => size(px / 2), () => size(px)); await run('No smoothing', () => T.samples(0), () => T.samples(0, 1)); await run('No shadows', () => T.shadows(false), () => T.shadows(true));
-      await run('Far shade held', () => T.wide(false), () => T.wide(true)); await run('No leaves', () => T.hide('leaf'), () => T.show()); await run('No headlight', () => T.head(false), () => T.head(true)); await run('No ground', () => T.hide('ground'), () => T.show()); await run('No cars', () => T.hide('car'), () => T.show()); await run('No details', () => T.hide('fine'), () => T.show()); await run('No side streets', () => T.hide('side'), () => T.show()); await run('No you + bike', () => { bike.group.visible = false; }, () => { bike.group.visible = true; }); await run('Empty', () => T.hide('all'), () => T.show());
+      await run('Far shade held', () => T.wide(false), () => T.wide(true)); await run('No leaves', () => T.hide('leaf'), () => T.show()); await run('No headlight', () => T.head(false), () => T.head(true)); await run('No ground', () => T.hide('ground'), () => T.show()); await run('No cars', () => T.hide('car'), () => T.show()); if (people?.on) await run('No people, cars', () => people.hide(true), () => people.hide(false)); await run('No details', () => T.hide('fine'), () => T.show()); await run('No side streets', () => T.hide('side'), () => T.show()); await run('No you + bike', () => { bike.group.visible = false; }, () => { bike.group.visible = true; }); await run('Empty', () => T.hide('all'), () => T.show());
       street.perf.level = lv; } finally { gpu.on = false; street.perf.auto = !Q.has('full'); T.show(); T.shadows(true); T.wide(true); T.samples(0, 1); bike.group.visible = true; size(px); free = was; busy = false; }
     box.textContent = 'Speed test\n\n' + out.join('\n') + '\n\n' + Math.round(renderer.domElement.width) + ' x ' + renderer.domElement.height + ', screen ' + Math.round(hz) + ' Hz\n' + out.load + '\n' + (ex ? gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : '') + '\n\nTake a screenshot, then tap to close'; }; }
 // how finely the picture is drawn: Sharp is the full 1.6, Smooth 1.25; Auto gives up a little sharpness whenever the phone falls behind 60 and takes it back when there is room
@@ -242,4 +246,4 @@ try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); 
   $('instBtn').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') row.hidden = true; ask = null; }; }
 
 // test hooks
-window.nan = { keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { town: people, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
