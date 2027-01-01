@@ -1,0 +1,10 @@
+{"mid":[-143.7,-1581.5],
+"spots":[
+{"x":-144.55,"z":-1581.55,"h":1.4,"how":["sit","sit","lie"],"in":1,"n":"inside the doors"},
+{"x":-146.9,"z":-1582.4,"h":0.3,"how":["sit","stand"],"in":1,"n":"hall, by the counter"},
+{"x":-146.45,"z":-1585.0,"h":0.9,"how":["lie","sit"],"in":1,"n":"hall, by the long table"},
+{"x":-146.0,"z":-1587.3,"h":0.5,"how":["nap","lie"],"in":1,"n":"far end"},
+{"x":-142.55,"z":-1581.0,"h":1.2,"how":["sit","stand"],"n":"outside the doors"},
+{"x":-142.6,"z":-1579.6,"h":0.9,"how":["lie","sit","nap"],"n":"terrace, by the glass"},
+{"x":-140.3,"z":-1580.3,"h":-1.6,"how":["sit","lie"],"n":"terrace"}],
+"links":[[0,1,0],[1,2,0],[2,3,0],[0,4,1],[4,5,0],[4,6,0],[5,6,0]]}
