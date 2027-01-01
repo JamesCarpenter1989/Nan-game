@@ -1,16 +1,16 @@
 // The plant library: every kind of tree and plant is stored once (assets/lib) and used again everywhere. A street only says which one stands where, how it is turned, its size, tint and light
 // (`inst` in its scene.json and near.json, plants.bin). Here the full shapes are made of that, in a worker, leaf for leaf, in the same form as stored ones: nothing after this knows the difference.
 // Made by hyper/plib.py, final_lib.sh and place.mjs in the workshop.
-// Older streets were made with fewer leaves (James keeps them so): k of 100 whole leaves are left out, always the same ones, never half a leaf. Also used by place.mjs, which counts with it
-export const thin = (d, n, k) => {
+// Older streets were made with fewer leaves (kept so on purpose): k of 100 whole leaves are left out, always the same ones, never half a leaf. A plant of four crowns or fewer keeps them: a banana has three crowns, and losing one left a bare stem. Also used by place.mjs, which counts with it
+export const thin = (d, n, k, mat) => {
   const P = d.pos, par = new Int32Array(n), at = new Map(), num = new Map(), map = new Int32Array(n).fill(-1), src = [], r = {}; for (let i = 0; i < n; i++) par[i] = i; const find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
   for (let i = 0; i < n; i++) { const q = P[i * 4] * 4294967296 + P[i * 4 + 1] * 65536 + P[i * 4 + 2], s = at.get(q); if (s === undefined) at.set(q, i); else par[find(i)] = find(s); } for (let i = 0; i < d.idx.length; i += 3) { const a = find(d.idx[i]); par[find(d.idx[i + 1])] = a; par[find(d.idx[i + 2])] = a; }
-  const stays = (v) => { const c = find(v); let q = num.get(c); if (q === undefined) { const h = Math.imul(num.size + 1, 1597334677) >>> 0; num.set(c, q = ((h ^ (h >>> 15)) >>> 0) / 4294967296 >= k); } return q; };
+  let few = 0; if (mat === 'leaf_frond' && d.idx.length > 600) for (let i = 0; i < n && few < 5; i++) if (find(i) === i) few++; const stays = (v) => { if (few && few < 5 && !(few === 3 && d.idx.length === 972) /* a frangipani's outer tufts, no crowns */) return true; const c = find(v); let q = num.get(c); if (q === undefined) { const h = Math.imul(num.size + 1, 1597334677) >>> 0; num.set(c, q = ((h ^ (h >>> 15)) >>> 0) / 4294967296 >= k); } return q; };
   for (const l of ['idx', 'l1', 'l2', 'sh']) if (d[l]) { const o = []; for (let i = 0; i < d[l].length; i += 3) if (stays(d[l][i])) for (let j = 0; j < 3; j++) { const v = d[l][i + j]; if (map[v] < 0) { map[v] = src.length; src.push(v); } o.push(map[v]); } r[l] = new Uint32Array(o); }
   for (const a in d) if (!r[a] && d[a]?.length) { const s = Math.round(d[a].length / n), o = new d[a].constructor(src.length * s); for (let i = 0; i < src.length; i++) for (let j = 0; j < s; j++) o[i * s + j] = d[a][src[i] * s + j]; r[a] = o; } return { d: r, n: src.length }; };
 const WORK = (thin) => {
   const LIB = new Map(), LEAN = new Map(), REC = 716; // bytes per plant: 9 numbers, 20 largest values, 15 x 20 parts
-  const shape = (e, t) => { const k = (e.near ? 'n' : 'b') + t, T = LIB.get(k); if (!e.th) return T; let q = LEAN.get(k + '|' + e.th); if (!q) { const { d, n } = thin(T.d, T.e.n2, e.th); LEAN.set(k + '|' + e.th, q = { ...T, d, e: { ...T.e, n2: n } }); } return q; };
+  const shape = (e, t) => { const k = (e.near ? 'n' : 'b') + t, T = LIB.get(k); if (!e.th) return T; let q = LEAN.get(k + '|' + e.th); if (!q) { const { d, n } = thin(T.d, T.e.n2, e.th, e.mat); LEAN.set(k + '|' + e.th, q = { ...T, d, e: { ...T.e, n2: n } }); } return q; };
   onmessage = ({ data: q }) => {
     if (q.lib) { LIB.set(q.lib, q); return; }
     const { e, id } = q, n = e.n2, pos = new Uint16Array(n * 4), nrm = new Int8Array(n * 4), uv = new Uint16Array(n * 2), out = {}; for (const k of ['tint', 'aux', 'b0', 'b1', 'b2', 'b3', 'b4']) out[k] = new Uint8Array(n * 4);
