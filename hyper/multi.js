@@ -47,7 +47,7 @@ export function createPacker(renderer, S) { // S: live settings { probing, near,
       if (q.r < (d + q.r) * (q.cur ? 0.0036 : 0.0044)) return null; // smaller than a few dots
       if (q.small && d > (q.cur ? 76 : 70)) return null;
       if (q.far) { q.at = d > (q.at ? S.far - 3 : S.far) ? 1 : 0; return q.at ? q.far : q.a; }
-      q.at = d > (q.at === 2 ? 55 : 62) ? 2 : d > (q.at ? 12 : 15) ? 1 : 0; return q.at === 2 ? q.l2 || q.l1 || q.a : q.at ? q.l1 || q.a : q.a; };
+      q.at = d > (q.stem ? q.at === 2 ? 31 : 35 : q.at === 2 ? 55 : 62) ? 2 : d > (q.at ? 12 : 15) ? 1 : 0; return q.at === 2 ? q.l2 || q.l1 || q.a : q.at ? q.l1 || q.a : q.a; };
     const count = (q, a) => { if (!q.leaf || a === q.far) return a[1]; const t = 1 - (Math.max(0, q.d) - S.near) / 45; return Math.floor(a[1] * Math.max(S.low, Math.min(1, t)) / 3) * 3; };
     // pieces on their way from one shape to the next: drawn by a twin of this mesh, both shapes at once, each in the dots the other leaves out
     const V = S.fader && S.fader(b.mat), T = V ? m.userData.fader = new THREE.Mesh(g, V) : null, FM = T ? T.multi = { s: new Int32Array(FADES), c: new Int32Array(FADES), n: 0, fade: new Float32Array(FADES) } : null, fading = [];
