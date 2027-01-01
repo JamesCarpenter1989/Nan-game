@@ -221,7 +221,7 @@ export async function loadBike(ctx, o = {}) {
   /* ---------- reflections ----------
      The street already keeps one picture of its surroundings for the parked cars; the bike shares it. (It used to photograph the whole street in six
      directions of its own every 45 m, which cost a stutter each time.) A new picture is melted in, never swapped in one frame. */
-  const eye = V(0, 0, 0), wantOwn = !!street && !o.low; let pmrem = null, mixRT = null, mixM = null, mixPre = 1, fade = 1, was = null, now_ = null;
+  const eye = V(0, 0, 0), wantOwn = !!street && !o.low; let pmrem = null, mixRT = null, mixM = null, mixPre = 1, fade = 1, was = null, now_ = null, mixed = false, step = 0;
   const preNow = () => street?.sky?.S?.pre ?? 1;
   function blend(dt) {
     const e = (o.env && o.env()) || null; if (!e) return; const pre = street.capPre || preNow();
@@ -232,7 +232,8 @@ export async function loadBike(ctx, o = {}) {
     }
     const u = mixM.uniforms, q = fade * fade * (3 - 2 * fade), p = mixPre = preNow(); u.a.value = was.e; u.b.value = now_.e; u.k.value.set((1 - q) * p / was.pre, q * p / now_.pre);
     const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate, rt = renderer.getRenderTarget(), cf = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(); renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
-    for (let l = 0; l < mixRT.texture.mipmaps.length; l++) { u.lod.value = l; pmrem._cubeMapGenerator.render(mixRT, l, mixM); }
+    const all = fade >= 1 || !mixed; mixed = true; step = (step + 1) % 3; // while it melts, a third of the blur levels per picture (each lags two pictures at most); the first and the last time all of them
+    for (let l = 0; l < mixRT.texture.mipmaps.length; l++) if (all || l % 3 === step) { u.lod.value = l; pmrem._cubeMapGenerator.render(mixRT, l, mixM); }
     renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; renderer.setRenderTarget(rt, cf, mip);
   }
   if (wantOwn) ctx.onUpdate((dt) => blend(dt));
