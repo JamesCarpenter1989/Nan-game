@@ -7,6 +7,7 @@ import { createControls } from './controls.js';
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem('nan.' + k); localStorage.setItem('nan.' + k, v); } catch (e) { return null; } };
+let going = false; const leave = () => { going = true; try { localStorage.removeItem('nan.back'); } catch (e) { /* fine */ } }; // he asked for another start himself
 const showErr = (e) => { if ($('pct') && window.startAgain && (!e || e.type === 'error' || /fetch|download|network|import|missing/i.test(e.message || e))) { console.error(e); startAgain(String(e?.message || 'a picture did not load')); return; } const el = $('err'); el.style.display = 'block'; el.textContent += (e && e.stack || e) + '\n'; console.error(e); };
 addEventListener('error', (e) => showErr(e.error || e.message));
 addEventListener('unhandledrejection', (e) => showErr(e.reason));
@@ -31,7 +32,7 @@ ctx.heightAt = () => 0; // ground height at x,z; the street module replaces it w
 // ---------- loading screen ----------
 let loadMax = 0; function load(t, what) { loadMax = Math.max(loadMax, t); const p = $('pct'); if (!p) return; p.textContent = Math.round(loadMax * 100); $('bar').style.width = loadMax * 100 + '%'; if (what) $('what').textContent = what; }
 // the title screen is the live street at night; a link that asks for a place, a time or the wardrobe goes straight there
-const HOUSE = Q.get('at') === 'house', CAFES = Q.get('at') === 'cafes' /* Horizon Harvest and Huan Hung Tor: the same streets, starting at their drive */, TITLE = !HOUSE && !CAFES && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
+const HOUSE = Q.get('at') === 'house', CAFES = Q.get('at') === 'cafes' /* Horizon Harvest and Huan Hung Tor: the same streets, starting at their drive */, BACK = window.nanBack || null /* where he was when the phone closed the game */, TITLE = !BACK && !HOUSE && !CAFES && !['x', 'h', 'view', 'hour', 'play'].some((k) => Q.has(k)), SPOT = { x: -14, z: -346.2, heading: 1.1, hour: 19.6, eye: [-10.37, 0.62, -345.62], at: [-14.47, 1.12, -346.35], fov: 44 };
 if (TITLE) document.body.classList.add('home');
 
 // ---------- modules ----------
@@ -44,19 +45,20 @@ env.setHour(9);
 const P2 = !Q.has('p1'); // realistic player models (src/player2); ?p1 brings back the old ones
 let lightOn; const town = { head: (...a) => street.head(...a) }, early = P2 && new Promise((r) => { lightOn = r; }).then(async (u) => { town.uniforms = u; const [b, r] = await Promise.all([import('../src/player2/bike.js'), import('../src/player2/rider.js')]); return Promise.all([b.loadBike(ctx, { ride: true, street: town, env: () => town.mats?.carpaint?.envMap }), r.loadRider(ctx, { outfit: Q.get('outfit') || kept('outfit') || undefined, street: u })]); }); if (early) early.catch(() => {}); // you and the bike get ready while the streets are being built
 const folk = !LOW && !ALONE && !Q.has('notown') ? import('./town.js').then(async (m) => ({ m, data: await m.fetchTown() })).catch((e) => { console.warn('no townspeople', e); return null; }) : null; // the people and the traffic come along while the streets are being built; without them the game goes on
-const street = await loadWorld(ctx, env, { base: Q.get('base') || (ALONE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : CAFES ? [-173, -1537] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
+const street = await loadWorld(ctx, env, { base: Q.get('base') || (ALONE ? './hyper/assets/hs/' : './hyper/assets/'), texBase: './hyper/assets/', at: BACK ? (BACK.w ? [BACK.w.x, BACK.w.z] : [BACK.x, BACK.z]) : Q.has('x') ? [+Q.get('x'), +Q.get('z')] : HOUSE ? [-347, -722] : CAFES ? [-173, -1537] : TITLE ? [SPOT.x, SPOT.z] : undefined, who: () => (mode === 'walk' ? walk.p : bike.state), base2: Q.get('base2') || undefined, dev: Q.has('dev'), base3: Q.get('base3') || undefined, low: LOW, light: (u) => lightOn?.(u), progress: (t) => load(t * 0.86) });
 load(0.88, 'Getting the bike ready'); Object.setPrototypeOf(town, street);
 const [bike, rider] = P2 ? await early : [createBike(ctx), createRider(ctx)];
 load(0.94, 'Getting you dressed'); scene.add(bike.group);
 const sp = TITLE ? SPOT : HOUSE && street.home ? street.home : CAFES && street.cafes ? street.cafes : street.spawn;
-bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
+if (BACK) bike.place(BACK.x, BACK.z, BACK.h); else bike.place(+Q.get('x') || sp.x, +Q.get('z') || sp.z, Q.has('h') ? +Q.get('h') : sp.heading);
 const lod = P2 && street.warmUp ? await import('../src/player2/shadowlod.js') : null; if (lod) await lod.lightShadows(scene); street.settle?.(); const own = () => { for (const g of [bike.group, rider.group]) g.traverse((q) => { if (q.isMesh) { q.userData.nearShadow = true; if (street.warmUp) q.receiveShadow = mode === 'viewer'; } }); }; let slimmed = Promise.resolve(); const trim = () => { own(); return slimmed = slimmed.then(() => lod?.slim(bike.group, rider.group, mode === 'ride' || mode === 'walk', mode)).catch((e) => console.warn('slim', e)); }; // you and the bike never need the far shadow picture
 if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
+const sec = (t) => Math.max(0, Math.round(t / 1000)) + ' s', AWAY = BACK?.left ? '\nback after ' + sec(performance.timeOrigin - BACK.left) + ', kept ' + sec(BACK.lived - BACK.left) + (document.wasDiscarded ? ', closed by phone' : '') : ''; // under the frame rate: how long he was away when the game had to begin again, and how long the phone had left it alone
 let toastT = 0;
 // ---------- game clock: 1 game hour = 2 real minutes ----------
 const HOURS_PER_SEC = 1 / 120;
-let hour = Q.has('hour') ? +Q.get('hour') : TITLE ? SPOT.hour : 9.0;
+let hour = BACK ? BACK.hour : Q.has('hour') ? +Q.get('hour') : TITLE ? SPOT.hour : 9.0;
 let clockPaused = Q.has('hour');
 const fmt = (h) => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
 function setHour(h, fromSlider) {
@@ -101,13 +103,13 @@ function readInput(dt) {
 
 // ---------- camera ----------
 const CAMS = [{ d: 4.8, h: 1.9, look: 1.15 }, { d: 8.5, h: 3.4, look: 1.0 }, { d: 3.0, h: 1.35, look: 1.25 }];
-let camI = 0, homeT = 0;
+let camI = BACK?.cam || 0, homeT = 0;
 $('camBtn').onclick = () => { camI = (camI + 1) % CAMS.length; };
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
 let camHeading = bike.state.heading, camOn = false; // camOn: the riding view has hold of the bike
 
 // ---------- wardrobe / viewer mode ----------
-let mode = Q.get('view') === 'rider' ? 'viewer' : TITLE ? 'home' : 'ride', back = 'ride', glide = 0, wardH = null;
+let mode = Q.get('view') === 'rider' ? 'viewer' : BACK?.w ? 'walk' : TITLE ? 'home' : 'ride', back = 'ride', glide = 0, wardH = null;
 const orb = { yaw: 0.5, pitch: 0.12, dist: 5.6 };
 const outfitsEl = $('outfits');
 const READY = ['denim', 'doubledenim', 'sage']; // outfits rebuilt so far for the realistic rider
@@ -149,14 +151,14 @@ function setMode(m) {
 }
 $('muteBtn').onclick = (e) => { startSound(); const m = bike.sound.mute?.(); e.currentTarget.textContent = m ? 'Off' : 'On'; e.currentTarget.classList.toggle('sel', !m); };
 $('wardBtn').onclick = $('hWard').onclick = () => setMode(mode === 'viewer' ? back : 'viewer');
-$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE || CAFES) location.href = location.pathname; else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town'; $('hCafes').onclick = () => { location.href = location.pathname + '?at=cafes'; };
+$('rideBtn').onclick = () => setMode(back); $('goBtn').onclick = () => { startSound(); setMode('ride'); }; $('homeBtn').onclick = () => { if (HOUSE || CAFES) { leave(); location.href = location.pathname; } else setMode('home'); }; $('houseBtn').onclick = $('hHouse').onclick = () => { leave(); location.href = location.pathname + (HOUSE ? '' : '?at=house'); }; if (HOUSE) $('houseBtn').textContent = 'Back to town'; $('hCafes').onclick = () => { leave(); location.href = location.pathname + '?at=cafes'; };
 $('footBtn').onclick = () => { menu(false); if (mode === 'walk') setMode('ride'); else if (Math.abs(bike.state.speed) < 0.6) setMode('walk'); else toast('', 'Stop the bike first'); };
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'viewer') drag = { x: e.clientX, y: e.clientY, yaw: orb.yaw, pitch: orb.pitch }; });
 addEventListener('pointermove', (e) => { if (drag) { orb.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; orb.pitch = Math.max(-0.35, Math.min(0.8, drag.pitch + (e.clientY - drag.y) * 0.005)); } });
 addEventListener('pointerup', () => { drag = null; });
 canvas.addEventListener('wheel', (e) => { if (mode === 'viewer') orb.dist = Math.max(1.35, Math.min(9, orb.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
-setMode(mode);
+setMode(mode); if (BACK?.w) walk.start(BACK.w.x, BACK.w.z, BACK.w.yaw, BACK.w.y + 0.05);
 
 // ---------- loop ----------
 const timer = new THREE.Timer(); timer.connect?.(document);
@@ -237,12 +239,25 @@ renderer.setAnimationLoop(loop);
   const set = () => { if (street.aa) street.aa(k === 1 ? 2 : 0); size(k === 2 ? 1.25 : k === 1 ? top : STEPS[at]); $('pxBtn').textContent = NAMES[k]; }; $('pxBtn').onclick = () => { k = (k + 1) % 3; at = 0; kept('px', NAMES[k]); set(); }; set();
   if (street.perf) { street.perf.ease = () => { street.perf.floor = k !== 0 || at >= STEPS.length - 1; if (street.perf.floor) return false; const t = performance.now(); if (t - rose < 8000) hold = Math.min(18e4, hold * 2); /* the last step up was too much: wait longer before trying again */ at++; last = t; kept('pxAt', at); set(); return true; };
     street.perf.rise = () => { const t = performance.now(); if (k !== 0 || !at || t - last < hold) return; at--; street.perf.floor = false; rose = last = t; kept('pxAt', at); set(); }; } }
-{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + '\nscreen ' + Math.round(p.hz || 0) + ' Hz, late ' + Math.round((p.late || 0) * 100) + '%\nsharpness ' + (street.pipe ? Math.round(street.pipe.k * 100) : 100) + '%' : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
+{ const el = $('fps'); let big = true; el.onclick = () => { big = !big; tick(); }; const show = (on) => { el.classList.toggle('on', on); $('fpsBtn').textContent = on ? 'On' : 'Off'; $('fpsBtn').classList.toggle('sel', on); try { localStorage.setItem('nan.fps', on ? '1' : ''); } catch (e) { /* fine */ } }; $('fpsBtn').onclick = () => show(!el.classList.contains('on')); try { if (localStorage.getItem('nan.fps')) show(true); } catch (e) { /* fine */ } const tick = () => { const p = street.perf; if (!p || !p.fps) return; el.textContent = Math.round(p.fps) + ' FPS' + (big ? '\nslowest ' + Math.round(p.worst) + ' ms' + '\nscreen ' + Math.round(p.hz || 0) + ' Hz, late ' + Math.round((p.late || 0) * 100) + '%\nsharpness ' + (street.pipe ? Math.round(street.pipe.k * 100) : 100) + '%' + AWAY : ''); el.style.color = p.fps >= 55 ? '#9fe08a' : p.fps >= 35 ? '#f0c27a' : '#ff8a70'; }; setInterval(tick, 500); }
 try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); } catch (e) { /* private window */ } load(1); setTimeout(() => { const l = $('load'); l.classList.add('done'); setTimeout(() => { l.style.opacity = 0; l.style.pointerEvents = 'none'; }, TITLE ? 500 : 0); setTimeout(() => l.remove(), 1700); }, 250);
 
 // ---------- the app: its own icon, full screen, and always the newest version ----------
 { let ask = null; const row = $('instRow'); addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; row.hidden = false; }); addEventListener('appinstalled', () => { row.hidden = true; });
   $('instBtn').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') row.hidden = true; ask = null; }; }
+
+// ---------- away and back ----------
+// a phone may close a game this big the moment something else is on the screen. So where he is gets written down as he goes, with a last picture as he leaves; hyper/index.html reads it and the start above goes straight back there
+{ const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* no room: then without */ } }; let left = 0, lived = 0;
+  const note = () => { if (going) return null; if (mode === 'home' || (mode === 'viewer' && back === 'home')) { try { localStorage.removeItem('nan.back'); } catch (e) { /* fine */ } return null; }
+    const s = bike.state, w = mode === 'walk' ? walk.p : null, b = { at: Date.now(), tries: 0, x: s.x, z: s.z, h: s.heading, hour: wardH ?? hour, cam: camI, w: w && { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, left, lived }; put('nan.back', b); return b; };
+  const picture = (b) => { const c = renderer.domElement, k = Math.min(1, 900 / Math.max(c.width, c.height)), d = document.createElement('canvas'); d.width = c.width * k; d.height = c.height * k; if (env.render) env.render(scene, camera); else renderer.render(scene, camera); d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); put('nan.pic', { x: b.x, z: b.z, pic: d.toDataURL('image/jpeg', 0.8) }); };
+  setInterval(() => { if (document.hidden) { if (left) { lived = Date.now(); note(); } } else note(); }, 5000);
+  const seen = () => { if (document.hidden) { left = lived = Date.now(); const b = note(); if (b && !lost) try { picture(b); } catch (e) { console.warn(e); } } else { left = lived = 0; if (lost) again(); } }; document.addEventListener('visibilitychange', seen);
+  // the graphics chip let go of everything (the phone wanted the memory): begin again at the same spot, once he is looking
+  let lost = false; const again = () => { const b = note(); let n = 0; try { const t = JSON.parse(sessionStorage.nanLost || '[]').filter((q) => Date.now() - q < 12e4); n = t.push(Date.now()); sessionStorage.nanLost = JSON.stringify(t); } catch (e) { /* fine */ } if (n < 3) { location.reload(); return; }
+    const el = $('err'); el.style.display = 'block'; el.textContent = 'The phone keeps taking the picture away. Close other apps, then tap here.'; el.onclick = () => location.reload(); };
+  canvas.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); if (!document.hidden) again(); }); }
 
 // test hooks
 window.nan = { town: people, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

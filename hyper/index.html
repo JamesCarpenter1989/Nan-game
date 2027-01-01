@@ -86,6 +86,7 @@
   #toast .en { font-size:22px; font-weight:500; margin-top:2px; }
   #load { position:fixed; inset:0; z-index:9; background:#12203c url(./hyper/app/night.jpg) center/cover no-repeat; transition:opacity .9s; }
   #load .foot { position:absolute; left:28px; right:28px; bottom:calc(env(safe-area-inset-bottom) + 34px); display:flex; justify-content:space-between; font-size:16px; line-height:24px; transition:opacity .3s; } #load.done .foot, #load.done .bar { opacity:0; }
+  #load.back .logo { display:none; }
   #pct { font-variant-numeric:tabular-nums; } #pct::after { content:"%"; }
   /* the mountain line draws itself: a dim one, and over it a bright one that is let out as wide as the part that is here */
   #load .bar, #keep .track { position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 72px); height:80px; background:var(--ridge-dim) left/100vw 100% no-repeat; transition:opacity .3s; } #load .bar b, #keep .track i { display:block; height:100%; width:0; background:var(--ridge) left/100vw 100% no-repeat; } #load .bar b { transition:width .4s; }
@@ -114,6 +115,9 @@
 <body>
 <canvas id="c"></canvas>
 <div id="load"><h1 class="logo" lang="th"><svg viewBox="-2 0 124 58" aria-hidden="true"><path d="M0 47C10 44 17 37 25 31c5-3.500 8-2 12-6C46 16 52 5 60 5c7 0 10 9 17 14 5 3.500 9 1 14 6 10 9 17 18 29 22"/><path d="M34 52C46 48 54 38 64 36c8-1.500 12 6 20 8 12 3 22 5 36 8" stroke-opacity=".5"/></svg>น่าน</h1><div class="foot"><span id="what">Nan, Thailand</span><span id="pct">0</span></div><div class="bar"><b id="bar"></b></div></div>
+<script>{ // he was riding or walking when the phone closed the game (the end of hyper/main.js writes it down): start there again, behind the last picture he saw. A link that asks for a place or an hour goes there; two tries that did not get as far as riding end on the title screen
+  const q = new URLSearchParams(location.search), get = (k) => JSON.parse(localStorage.getItem(k) || "null"); try { const b = get("nan.back"); if (b && Date.now() - b.at < 6 * 36e5 && b.tries < 2 && !["x", "h", "view", "hour", "play", "alone", "base"].some((k) => q.has(k))) { window.nanBack = b; localStorage.setItem("nan.back", JSON.stringify({ ...b, tries: b.tries + 1 }));
+    const p = get("nan.pic"); if (p && p.x === b.x && p.z === b.z) { const l = document.getElementById("load"); l.classList.add("back"); l.style.backgroundImage = `url(${p.pic})`; } } } catch (e) { /* no storage: the title screen */ } }</script>
 <main id="home"><h1 class="logo" lang="th"><svg viewBox="-2 0 124 58" aria-hidden="true"><path d="M0 47C10 44 17 37 25 31c5-3.500 8-2 12-6C46 16 52 5 60 5c7 0 10 9 17 14 5 3.500 9 1 14 6 10 9 17 18 29 22"/><path d="M34 52C46 48 54 38 64 36c8-1.500 12 6 20 8 12 3 22 5 36 8" stroke-opacity=".5"/></svg>น่าน</h1><p id="hWhere">Mahawong Road</p>
   <div class="panel"><button id="goBtn" class="go big">Ride</button><div class="links"><button id="hHouse" class="link i-house">My house</button><button id="hCafes" class="link i-cup">Cafes</button><button id="hWard" class="link i-shirt">Wardrobe</button><button id="hTime" class="link i-time" aria-label="Time of day">Time</button><button id="hSet" class="link i-set">Settings</button></div></div></main>
 <button id="clock" class="hud bare">09:00</button>
