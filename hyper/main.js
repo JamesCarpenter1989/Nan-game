@@ -222,7 +222,7 @@ function frame(now) {
   if (env.render) env.render(scene, camera); else renderer.render(scene, camera); // env owns post-processing + quality
   if (Q.has('debug')) { fpsAcc += dt; fpsN++; if (fpsAcc > 1) { $('place').textContent = Math.round(fpsN / fpsAcc) + ' fps · ' + renderer.info.render.calls + ' calls · ' + Math.round(renderer.info.render.triangles / 1000) + 'k tris'; fpsAcc = fpsN = 0; } }
 }
-{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); await trim(); frame(); await street.warmUp(camera); } people?.rest(); timer.update(); }
+{ load(0.97, 'Turning the street lights on'); await new Promise((r) => setTimeout(r, 30)); if (street.warmUp) { if (lod && mode !== 'viewer') for (const g of [bike.group, rider.group]) await lod.rideDetail(g, true); await trim(); frame(); bike.spinning?.(true); await street.warmUp(camera); } people?.rest(); timer.update(); }
 renderer.setAnimationLoop(loop);
 // speed test (speedtest.js): leaves parts of the picture out one at a time and times each, to see what this phone finds heavy
 { const box = $('speed'); let busy = false; box.onclick = () => { if (!busy) box.style.display = 'none'; };

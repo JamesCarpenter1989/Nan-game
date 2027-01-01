@@ -288,6 +288,7 @@ export async function loadBike(ctx, o = {}) {
     const A = api.anchors; tilt.setFromAxisAngle(Y, -state.heading).multiply(group.quaternion); for (const k in A) (nowA[k] ||= V(0, 0, 0)).copy(A[k]); nowA.seat0 = A.seat; (nowA.tank ||= V(0, 0, 0)).set(0.03, 1.0, 0.13); nowA.tilt = tilt;
     for (const k of ['gripL', 'gripR']) nowA[k].sub(piv).applyQuaternion(rakeB).applyQuaternion(steerG.quaternion).add(piv); for (const k in nowA) if (k !== 'seat0' && k !== 'tilt') nowA[k].applyQuaternion(tilt); return nowA; }
   const api = {
+    spinning(on) { mSpoke.transparent = on; mSpoke.needsUpdate = true; }, // the spokes' second paint, for the one who makes all paints ready before the ride; the next update sets it right
     group, state, update, place, anchorsNow, get slope() { return ground.pitch; },
     anchors: { seat: V(0, 0.785, 0.38), gripL: V(-0.32, 1.02, -0.258), gripR: V(0.32, 1.02, -0.258), pegL: V(-0.24, 0.31, 0.075), pegR: V(0.24, 0.31, 0.075), gloves: V(0, 0.8425, 0.60) },
     sound: { start: () => engine.start(), stop: () => engine.stop(), mute: (v) => engine.mute(v), stand: () => engine.stand() },
