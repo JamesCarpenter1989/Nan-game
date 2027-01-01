@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPhysics, TUNE as TUNE0 } from '../player/bike/physics.js';
+import { nearBoxes } from '../core/near.js';
 import { createRide, RIDE } from './ride.js';
 import { createEngineSound } from './sound.js';
 
@@ -206,6 +207,7 @@ export async function loadBike(ctx, o = {}) {
   const gH = glow(0xffe2b0, 0.55, toSteer(hl.clone().setZ(hl.z - 0.03)), steerG), gT = glow(0xff2a14, 0.34, V(0, J.lampY || 0.7265, 1.03), sprung);
 
   /* ---------- state, physics, sound ---------- */
+  const near = nearBoxes(ctx.colliders); // not the whole map in every step
   const state = { x: 0, z: 0, heading: 0, speed: 0, lean: 0, steer: 0 }, geared = !!o.ride, TUNE = geared ? RIDE : TUNE0, phys = geared ? createRide(state) : createPhysics(state), engine = createEngineSound();
   let time = 0, pitch = 0, bob = 0, bobV = 0, park = 0, parked = false, brake = 0, kmh = 0;
   const ground = { y: 0, slope: 0, pitch: 0 }, WB = J.zR - J.zF, ax2 = V(0, 0, 0), ax3 = V(0, 0, 0), eul = new THREE.Euler();
@@ -271,7 +273,7 @@ export async function loadBike(ctx, o = {}) {
     dt = Math.min(dt || 0, 0.05); parked = !!(input && input.park);
     if (dt > 0) {
       const n = Math.max(dt > 0.021 ? 2 : 1, Math.ceil(Math.abs(state.speed) * dt / 0.28)); // short steps, so a fast bike never jumps through a wall
-      for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, ctx.colliders);
+      for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, near(state.x, state.z));
       if (state.speed > 0.4 && ground.slope) state.speed = Math.max(0.4, Math.min(TUNE.topSpeed * 1.06, state.speed - 9.81 * 0.55 * ground.slope * dt));
       engine.update(dt, state.speed, phys.thr, geared ? phys : null);
     }

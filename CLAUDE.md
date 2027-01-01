@@ -24,6 +24,7 @@ The build scripts, tests, full-detail pieces and history are in the private repo
 - Nothing may pop: changes of detail melt over 380 ms.
 - One eased light (`uWho`) lights the rider and bike. No per-frame capture of the street.
 - A still picture proves nothing about flicker or jerk. Test in motion and standing still over 28+ frames.
+- What one can bump into goes through `nearBoxes` (`src/core/near.js`), never through the whole of `ctx.colliders` in a picture: the map holds over 9,000 boxes. A box that moves or comes and goes must be made with `live: true`, or the bike rides through it.
 - Leaves are the dearest thing on screen. Keep them out of the near shadow tile.
 
 ## Before every push to main
