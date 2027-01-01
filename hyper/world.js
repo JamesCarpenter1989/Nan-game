@@ -551,7 +551,7 @@ export async function loadWorld(ctx, env, o) {
     if (el > -2.5) U.uSun.value.setRGB(S.sunE.x, S.sunE.y, S.sunE.z); else U.uSun.value.setRGB(S.keyC.x, S.keyC.y, S.keyC.z); const kk = el > -2.5 ? sunUp : 0.35; // moon: borrow a little generic bounce
     U.uSW.value.set(w[0] * kk, w[1] * kk, w[2] * kk, w[3] * kk); U.uSW5.value = w[4] * kk; U.uGL1.value = gSun[i]; U.uGL2.value = gSun[i + 1]; for (const q of PX) { q.u.uGL1.value = q.sun[i]; q.u.uGL2.value = q.sun[i + 1]; } U.uSunW.value = f;
     U.uSky.value.setRGB(S.sky.x, S.sky.y, S.sky.z); U.uLa.value = S.lampA; U.uBo.value = 1 + 1.6 * (1 - S.on); U.uLb.value = S.lampB; // at home the lamps stay on under the trees
-     U.uNight.value = Math.max(0.12 + 0.88 * S.night, 0.001); U.uSign.value = 0.62 * S.on * (0.5 + 0.5 * S.night); U.uSpec.value = 1; mixLamps(); rideMaps(UR.x || 0, UR.z || 0); parked?.light();
+     U.uNight.value = Math.max(0.12 + 0.88 * S.night, 0.001); U.uSign.value = 0.62 * S.on * (0.5 + 0.5 * S.night); U.uSpec.value = 1; mixLamps(); rideMaps(UR.x || 0, UR.z || 0); parked?.light(h);
     U.uDamp.value = clamp(0.30 * S.night + 0.75 * S.mist + 0.55 * (ctx.env.weather?.rain || 0), 0, 1);
     const m = Math.max(S.keyC.x, S.keyC.y, S.keyC.z, 1e-5); for (const l of [env.sun, env.sunCascades]) if (l) { l.color.setRGB(S.keyC.x / m, S.keyC.y / m, S.keyC.z / m); l.intensity = m; }
     if (env.sunCascades) { env.sunCascades.position.copy(S.key); env.sunCascades.updateMatrixWorld(); env.sunCascades.shadow.radius = S.soft * 0.67; }
