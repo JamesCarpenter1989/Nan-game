@@ -1,7 +1,9 @@
 // On foot: the view moves into his own eyes, then he gets off the bike. Left stick walks (forwards, back, sidestep), a swipe anywhere else looks round. Works in the street and inside the house.
 import { createGait } from '../src/player2/gait.js';
+import { nearBoxes } from '../src/core/near.js';
 const R = 0.18, EYE = 1.62, UP = 0.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), ease = (dt, k) => 1 - Math.exp(-dt * k);
 export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest = () => ({ d: 4.8, h: 1.9, look: 1.15 }) }) {
+  const boxes = nearBoxes(ctx.colliders);
   const PLACES = street.walks || [street.walk].filter(Boolean); let W = PLACES[0], ca = W ? Math.cos(W.a) : 1, sa = W ? Math.sin(W.a) : 0; const p = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.05, eye: 0, bob: 0, v: 0, face: 0 }, mv = { x: 0, y: 0 }, vel = { x: 0, z: 0 }; let turnY = 0, turnP = 0; // what is left to turn, from the swipes
   const loc = (x, z) => { const a = x - W.o[0], b = z - W.o[1]; return [ca * a - sa * b, sa * a + ca * b]; }, wld = (x, z) => [W.o[0] + ca * x + sa * z, W.o[1] - sa * x + ca * z];
   const inBox = (I, a, b, g = 0) => a > I[0] - g && a < I[1] + g && b > I[2] - g && b < I[3] + g;
@@ -26,7 +28,7 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
     const l = o[0] - x0, r = x1 - o[0], u = o[1] - z0, w = z1 - o[1], m = Math.min(l, r, u, w); if (m === l) o[0] = x0 - R; else if (m === r) o[0] = x1 + R; else if (m === u) o[1] = z0 - R; else o[1] = z1 + R; };
   function solve() {
     if (W) { const q = loc(p.x, p.z); for (let k = 0; k < 2; k++) for (const w of W.walls) if (p.y + 1.7 > w[4] && p.y + 0.25 < w[5]) out(q, w[0], w[1], w[2], w[3]); if (!W.open) { const d = W.door; if (p.y > Y0 - 1) out(q, d[0] - 0.95, d[0] + 0.95, d[1] - 0.05, d[1] + 0.05); } [p.x, p.z] = wld(q[0], q[1]); }
-    for (const c of ctx.colliders) { if (c.bikeOnly || Math.abs(c.x - p.x) > 40 || Math.abs(c.z - p.z) > 40) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = p.x - c.x, dz = p.z - c.z, q = [a * dx - b * dz, b * dx + a * dz], q0 = q[0], q1 = q[1]; out(q, -c.hw, c.hw, -c.hd, c.hd); if (q[0] !== q0 || q[1] !== q1) { p.x = c.x + a * q[0] + b * q[1]; p.z = c.z - b * q[0] + a * q[1]; } }
+    for (const c of boxes(p.x, p.z)) { if (c.bikeOnly || Math.abs(c.x - p.x) > 40 || Math.abs(c.z - p.z) > 40) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = p.x - c.x, dz = p.z - c.z, q = [a * dx - b * dz, b * dx + a * dz], q0 = q[0], q1 = q[1]; out(q, -c.hw, c.hw, -c.hd, c.hd); if (q[0] !== q0 || q[1] !== q1) { p.x = c.x + a * q[0] + b * q[1]; p.z = c.z - b * q[0] + a * q[1]; } }
     { const s = bike.state, c = Math.cos(s.heading), n = Math.sin(s.heading), dx = p.x - s.x, dz = p.z - s.z; if (Math.abs(p.y - ctx.heightAt(s.x, s.z)) < 1) { const q = [c * dx - n * dz, n * dx + c * dz], a = q[0], b = q[1]; out(q, -0.10, 0.10, -0.62, 0.95); if (q[0] !== a || q[1] !== b) { p.x = s.x + c * q[0] + n * q[1]; p.z = s.z - n * q[0] + c * q[1]; } } } // his own bike
     street.bounds.solve ? street.bounds.solve(p, 0.6) : (p.x = clamp(p.x, street.bounds.minX, street.bounds.maxX), p.z = clamp(p.z, street.bounds.minZ, street.bounds.maxZ)); }
   // ---------- thumbs ----------
@@ -66,7 +68,7 @@ export function createWalk({ ctx, street, keys, rider, bike, scene, onRide, rest
       if (inBox(W.inside, a, b, 0.1)) { const F = W.ramps[0]?.[5] ?? 0.34; if (y > F + 2.30) return true; const well = W.ramps.some((f) => inBox(f, a, b, -0.05)); if (!well && y0 < F - 0.2 && y > F - 0.42) return true; if (!well && y0 > F && y < F + 0.15) return true; if (y < W.ramps[0][4] + 0.12) return true; }
       if (!W.open && y0 > Y0 - 1 && Math.abs(a - W.door[0]) < 1.05 && Math.abs(b - W.door[1]) < 0.16) return true;
       if (swing > 0.05 && y0 > Y0 - 1) for (const q of doorAt) if (Math.abs(a - q) < 0.24 && b > W.door[1] - 0.05 && b < W.door[1] + 1.05) return true; } // the open leaves
-    for (const c of ctx.colliders) { if (c.bikeOnly || c.hw * c.hd < 0.8 || Math.abs(c.x - x) > 30 || Math.abs(c.z - z) > 30) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = x - c.x, dz = z - c.z; if (Math.abs(a * dx - b * dz) < c.hw + 0.12 && Math.abs(b * dx + a * dz) < c.hd + 0.12 && (c.hw * c.hd > 6 || y < 1.6)) return true; }
+    for (const c of boxes(x, z)) { if (c.bikeOnly || c.hw * c.hd < 0.8 || Math.abs(c.x - x) > 30 || Math.abs(c.z - z) > 30) continue; const a = Math.cos(c.ry || 0), b = Math.sin(c.ry || 0), dx = x - c.x, dz = z - c.z; if (Math.abs(a * dx - b * dz) < c.hw + 0.12 && Math.abs(b * dx + a * dz) < c.hd + 0.12 && (c.hw * c.hd > 6 || y < 1.6)) return true; }
     return false; }
   let sway = 0, act = null, actT = 0, full = 0, shot = null, lie = null; // act: 'off' | 'go' (the last step to the bike) | 'on'; actT: the time in the movement off the bike, which runs backwards when he gets on
   const IN = 0.7, OUT = 3.4, gr = rider?.group, onOff = () => act === 'off' || act === 'on'; // the view is on its way into his eyes before the movement starts, and stays with it a moment after
