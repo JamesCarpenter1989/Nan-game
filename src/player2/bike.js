@@ -111,7 +111,7 @@ export async function loadBike(ctx, o = {}) {
   await MeshoptDecoder.ready;
   const ktx = new KTX2Loader().setTranscoderPath(new URL('../../vendor/addons/libs/basis/', import.meta.url).href).detectSupport(renderer);
   const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-  const tex = async (n, srgb, wrap = true) => { const t = await ktx.loadAsync(base + n + '.ktx2'); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
+  const tex = async (n, srgb, wrap = true) => { const t = await ktx.loadAsync(base + n + '.ktx2'); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.onUpdate = () => { t.onUpdate = null; for (const m of t.mipmaps || []) m.data = null; }; /* the graphics chip has it */ t.needsUpdate = true; return t; };
   const [J, buf, tDet, tSmu, tTyre, tDial] = await Promise.all([fetch(base + 'bike.json').then((r) => r.json()), fetch(base + 'bike.bin').then((r) => r.arrayBuffer()), tex('detail'), tex('smudge'), tex('tyre'), tex('dial', true, false)]);
   const tContact = await new THREE.TextureLoader().loadAsync(base + 'contact.png');
   ktx.dispose(); const B = new Uint8Array(buf);
