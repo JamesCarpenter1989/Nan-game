@@ -1,0 +1,30 @@
+name: Check the published game
+on:
+  push: { branches: [claude/project-thread-qx2aa0], paths: [.github/workflows/live-check.yml] }
+permissions: { contents: read }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          curl -s "https://jamescarpenter1989.github.io/Nan-game/hyper/app/manifest.webmanifest?t=$RANDOM" | grep -o 'launch_handler.\{60\}'
+          pip install -q playwright; cat > t.py <<'P'
+          import asyncio,time
+          from playwright.async_api import async_playwright
+          U='https://jamescarpenter1989.github.io/Nan-game/hyper/'
+          ST="()=>{const s=nan.bike.state;return[nan.mode,s.x,s.z,s.heading,document.querySelector('#clock').textContent,document.body.classList.contains('home'),document.querySelector('#err').textContent]}"
+          HOLD="{const t=setInterval(()=>{if(window.nan&&nan.frame&&nan.ctx){nan.ctx.renderer.setAnimationLoop(null);window.STOP=1;clearInterval(t)}},5)}"
+          HIDE="()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));return[localStorage['nan.back'],(localStorage['nan.pic']||'').length]}"
+          async def main():
+              async with async_playwright() as p:
+                  x=await p.chromium.launch_persistent_context('/tmp/pp',channel='chrome',headless=True,viewport={'width':206,'height':457},args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']); E=[]
+                  async def go(ask):
+                      pg=await x.new_page(); pg.set_default_timeout(300000); pg.on('pageerror',lambda e:E.append(str(e)[:200])); await pg.add_init_script(HOLD); t=time.time(); await pg.goto(U,wait_until='commit')
+                      if ask: await pg.wait_for_selector('#keep button.link'); await pg.evaluate("document.querySelector('#keep button.link').click()")
+                      await pg.wait_for_function('window.STOP',polling=500); await pg.evaluate('()=>{for(let i=0;i<4;i++)nan.frame()}'); print(round(time.time()-t),'s',await pg.evaluate(ST),flush=True); return pg
+                  pg=await go(True); await pg.evaluate("()=>{nan.setMode('ride');nan.bike.place(-262,-475,1.1);nan.setHour(20.3);nan.frame()}"); a=await pg.evaluate(ST); print('left',a,await pg.evaluate(HIDE)); await pg.close()
+                  pg=await go(False); b=await pg.evaluate(ST); ok=b[0]=='ride' and all(abs(a[i]-b[i])<.1 for i in (1,2,3)) and not b[5] and not b[6] and not E; print('PASS' if ok else 'FAIL',E); await x.close(); raise SystemExit(not ok)
+          asyncio.run(main())
+          P
+          python3 t.py
