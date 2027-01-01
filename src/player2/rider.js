@@ -30,7 +30,7 @@ export function createRider(ctx, opt = {}) {
   let ktx = null; const tl = new THREE.TextureLoader(), texC = {};
   const tex = (name, srgb, rep) => texC[name] ||= (async () => {
     let t; if (dev) { t = await tl.loadAsync(base + name + (/_a$/.test(name) ? '.png' : '.jpg')); t.flipY = false; } else { ktx ||= new KTX2Loader().setTranscoderPath(new URL('../../vendor/addons/libs/basis/', import.meta.url).href).detectSupport(ctx.renderer); t = await ktx.loadAsync(base + name + '.ktx2' + VER); }
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; t.needsUpdate = true; return t;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; if (!dev) t.onUpdate = () => { t.onUpdate = null; for (const m of t.mipmaps || []) m.data = null; }; /* the graphics chip has it */ t.needsUpdate = true; return t;
   })();
   async function pack(name) {
     // the two files belong together: after an update a phone can still hold one old half, so check they match and fetch both afresh if not
