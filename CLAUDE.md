@@ -29,6 +29,7 @@ The build scripts, tests, full-detail pieces and history are in the private repo
 - What one can bump into goes through `nearBoxes` (`src/core/near.js`), never through the whole of `ctx.colliders` in a picture: the map holds over 9,000 boxes. A box that moves or comes and goes must be made with `live: true`, or the bike rides through it.
 - Streets are built while he rides. All of it draws on one small share of each picture (`pot`, `share` in world.js), in slices: `making` is a generator, `put` in multi.js only books the place and leaves the copying to `jobs`. New loops over corners or triangles in there go through `slices`, and nothing may be hung into the scene before the last `yield`. No list or vector per corner.
 - Paints are made ready behind the loading screen for the picture the ride is drawn into (a render target). Made for the screen they are made twice, the second time on the road.
+- `hour=` in the address stops the game's clock. Measure speed without it too: what runs whenever the hour moves (`solveHour` in world.js) runs in every picture of a real ride. Light for many things goes a few per picture (`someLight` in cars.js).
 - Leaves are the dearest thing on screen. Keep them out of the near shadow tile.
 
 ## Before every push to main
