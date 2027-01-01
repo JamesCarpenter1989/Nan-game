@@ -74,7 +74,7 @@ export function createControls({ onTouch } = {}) {
     for (let i = 0; i < 9; i++) { const on = (i + 0.5) / 9 < inp.throttle; bars[i].set(on ? A : C, on ? 1 : 0.45); }
     const b = inp.brake > 0 ? Math.max(0.3, p.brk || 0) : 0, c = b ? R : C; put(pad, 'stroke', c); put(knob, 'fill', c); arm.set(c, 0.95); put(padFill, 'fill-opacity', +(b * 0.75).toFixed(2));
     const g = p.gear ?? 1, y = yOf(g); nudge *= Math.exp(-dt * 13); pegY += (y - pegY) * (1 - Math.exp(-dt * 26)); put(peg, 'transform', `translate(0 ${(pegY + nudge).toFixed(1)})`); dim = Math.max(0, dim - dt);
-    if (shown !== g) { shown = g; say(gNum, LABEL[g]); put(gNum, 'fill', g ? C : G); for (const d of dots) put(d, 'visibility', d.g === g ? 'hidden' : 'visible'); }
+    if (shown !== g) { shown = g; say(gNum, LABEL[g]); put(gNum, 'fill', g ? C : G); for (const d of dots) put(d, 'visibility', d.g === g || !d.g ? 'hidden' : 'visible') /* no dot for neutral: one can't shift back to it */; }
     const o = dim > 0 ? 0.55 : 1; if (sG._o !== o) { sG._o = o; sG.style.opacity = o; }
   }
   addEventListener('keydown', (e) => { if (e.repeat) return; const q = e.key.toLowerCase(); if (q === 'e' || q === 'shift') doShift(1); if (q === 'q' || q === 'control') doShift(-1); });

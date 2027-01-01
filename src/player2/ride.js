@@ -1,4 +1,4 @@
-// Geared motorbike with the engine of a big British twin (figures of a Triumph Bonneville T120: 105 Nm at 3500, 80 PS at 6550): five gears with neutral between first and second, a clutch that follows your thumb, revs that belong to the road.
+// Geared motorbike with the engine of a big British twin (figures of a Triumph Bonneville T120: 105 Nm at 3500, 80 PS at 6550): five gears, neutral only from starting up until the first gear goes in, first again by itself at every stop, a clutch that follows your thumb, revs that belong to the road.
 // No three.js here, so it runs in Node for tests. Conventions as in player/bike/physics.js: heading 0 faces -Z, steer/lean positive = right.
 import { createContact } from '../player/bike/physics.js';
 
@@ -24,19 +24,24 @@ export function createRide(state) {
     gear: 0, rpm: T.idle, load: 0, shiftT: 0, shiftDir: 0, stun: 0, wob: 0, skid: 0, slip: 0, clock: 0, cut: false, auto: false, crashed: 0, walk: 0, walkPh: 0,
     step, shift, reset, tune: T,
   };
-  let lowSteer = 0, lean = 0, leanV = 0, side = 1, prevHit = 0;
+  let lowSteer = 0, lean = 0, leanV = 0, side = 1, prevHit = 0, rolled = false;
   const contact = createContact(state, p, T);
 
   // Change gear by one place on the pedal. Returns 'ok', or why not: 'clutch' (throttle still open), 'fast' (would over-rev), 'end'.
   function shift(dir, open) {
     const v = Math.abs(state.speed); let i = ORDER.indexOf(p.gear) + dir;
-    if (ORDER[i] === 0 && v > 0.15) i += dir;         // neutral is only there when the bike stands still
+    if (ORDER[i] === 0) i += dir;                     // once in gear there is no way back to neutral: only getting off brings it (see settle)
     if (i < 0 || i >= ORDER.length) return 'end';
     if (open) return 'clutch';
     const g = ORDER[i]; if (g && v * T.ratio[g] > T.over) return 'fast';
     p.gear = g; p.shiftT = 0.2; p.shiftDir = dir; return 'ok';
   }
-  function reset() { p.thr = p.brk = p.accel = p.revT = p.stun = p.wob = p.skid = p.slip = p.shiftT = p.yawRate = 0; p.reversing = false; lowSteer = lean = leanV = 0; }
+  // Every stop puts it back in first; on its stand, with the rider off, it goes to neutral, ready to be started again.
+  function settle(parked) {
+    if (Math.abs(state.speed) > 0.05) { rolled = true; return; } if (state.speed !== 0) return;
+    if (parked) { p.gear = 0; rolled = false; } else if (rolled) { rolled = false; if (p.gear !== 1) { p.gear = 1; p.shiftT = 0.2; p.shiftDir = -1; } }
+  }
+  function reset() { rolled = false; p.thr = p.brk = p.accel = p.revT = p.stun = p.wob = p.skid = p.slip = p.shiftT = p.yawRate = 0; p.reversing = false; lowSteer = lean = leanV = 0; }
 
   const pull = (rpm) => { const x = rpm / T.peak - 1; return T.torque * Math.max(0, x < 0 ? 1 - 0.5 * x * x : 1 - 0.23 * Math.pow(x, 1.6)); };
 
@@ -102,6 +107,7 @@ export function createRide(state) {
     { state.speed = 0; p.wob = Math.max(p.wob, clamp(p.into / 6, 0.45, 1)); p.stun = 0.75; p.crashed = 0.3; leanV *= 0.2; prevHit = 1; }
     else if (p.into > 0.7) p.wob = Math.max(p.wob, p.into * 0.12);
     prevHit = Math.max(0, prevHit - dt * 2);
+    settle(input.park === true);
   }
   return p;
 }
