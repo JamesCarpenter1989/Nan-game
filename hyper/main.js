@@ -57,11 +57,11 @@ if (Q.get('outfit')) rider.setOutfit(Q.get('outfit'));
 
 const sec = (t) => Math.max(0, Math.round(t / 1000)) + ' s', AWAY = BACK?.left ? '\nback after ' + sec(performance.timeOrigin - BACK.left) + ', kept ' + sec(BACK.lived - BACK.left) + (document.wasDiscarded ? ', closed by phone' : '') : ''; // under the frame rate: how long he was away when the game had to begin again, and how long the phone had left it alone
 let toastT = 0;
-// ---------- game clock: 1 game hour = 2 real minutes ----------
-const HOURS_PER_SEC = 1 / 120;
+// ---------- game clock: real time, one minute is one minute. Another hour is picked in Time of day (tap the clock) ----------
+const HOURS_PER_SEC = 1 / 3600, CLOCK_STEP = 2; let owed = 0; // the light is worked out every 2 seconds, not in every picture: that is a seventh of the step it took when an hour lasted two minutes (sky.js, 0.004)
 let hour = BACK ? BACK.hour : Q.has('hour') ? +Q.get('hour') : TITLE ? SPOT.hour : 9.0;
 let clockPaused = Q.has('hour');
-const fmt = (h) => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
+const fmt = (h) => { h = ((h % 24) + 24 + 1e-6) % 24; /* 6.4 is 06:24, not 06:23 */ const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
 function setHour(h, fromSlider) {
   if (h >= 11.5 && h < 14.5) { // daily nap
     const prev = hour; h = (fromSlider && prev >= 14.5 && h < prev) ? 11.45 : 14.5;
@@ -182,7 +182,7 @@ function frame(now) {
   timer.update(now); // the screen's own clock, not the moment this code happened to start
   const raw = Math.min(timer.getDelta(), 0.05); // time moves on evenly even when one picture is late; the difference is paid back over the next few. (The stamp says when a picture was begun, not when it reaches the glass, so following it exactly made every jolt bigger.)
   dtS += (raw - dtS) * 0.12; lag = Math.max(-0.05, Math.min(0.05, lag + raw - dtS)); const pay = lag * 0.08; lag -= pay; const dt = Math.max(0, Math.min(0.05, dtS + pay));
-  if (!clockPaused && (mode === 'ride' || mode === 'walk')) setHour(hour + dt * HOURS_PER_SEC);
+  if (!clockPaused && (mode === 'ride' || mode === 'walk')) { owed += dt; if (owed >= CLOCK_STEP) { const d = owed; owed = 0; setHour(hour + d * HOURS_PER_SEC); } }
   readInput(dt);
   const s = bike.state;
   if (mode === 'ride') bike.update(dt, input, street.bounds); else if (mode === 'home') bike.update(dt, { throttle: 0, brake: 0, steer: 0 }, street.bounds); else bike.update(dt, { throttle: 0, brake: s.speed > 0.03 ? 1 : 0, steer: 0, park: walk.parked }, street.bounds); /* never the brake at a standstill: held there it means paddle backwards */ if (mode === 'walk') walk.update(dt); $('footBtn').textContent = mode === 'walk' ? 'Back on the bike' : 'Walk';
