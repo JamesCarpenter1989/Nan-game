@@ -276,7 +276,7 @@ export async function loadBike(ctx, o = {}) {
       const n = Math.max(dt > 0.021 ? 2 : 1, Math.ceil(Math.abs(state.speed) * dt / 0.28)); // short steps, so a fast bike never jumps through a wall
       for (let i = 0; i < n; i++) phys.step(dt / n, input || IDLE, bounds, near(state.x, state.z));
       if (state.speed > 0.4 && ground.slope) state.speed = Math.max(0.4, Math.min(TUNE.topSpeed * 1.06, state.speed - 9.81 * 0.55 * ground.slope * dt));
-      engine.update(dt, state.speed, phys.thr, geared ? phys : null);
+      engine.park(input.park === true); engine.update(dt, state.speed, phys.thr, geared ? phys : null);
     }
     sync(dt);
   }
@@ -291,7 +291,7 @@ export async function loadBike(ctx, o = {}) {
     spinning(on) { mSpoke.transparent = on; mSpoke.needsUpdate = true; }, // the spokes' second paint, for the one who makes all paints ready before the ride; the next update sets it right
     group, state, update, place, anchorsNow, get slope() { return ground.pitch; },
     anchors: { seat: V(0, 0.785, 0.38), gripL: V(-0.32, 1.02, -0.258), gripR: V(0.32, 1.02, -0.258), pegL: V(-0.24, 0.31, 0.075), pegR: V(0.24, 0.31, 0.075), gloves: V(0, 0.8425, 0.60) },
-    sound: { start: () => engine.start(), stop: () => engine.stop(), mute: (v) => engine.mute(v), stand: () => engine.stand() },
+    sound: { start: () => engine.start(), stop: () => engine.stop(), mute: (v) => engine.mute(v), stand: () => engine.stand(), engine },
     tune: TUNE, physics: phys, engine, materials: mats, tris: J.tris, probe: () => ({ face, live, cap: live >= 0 ? store[live].cap : null }), setPark: (k) => { parked = k > 0.5; park = k; },
   };
   return api;
