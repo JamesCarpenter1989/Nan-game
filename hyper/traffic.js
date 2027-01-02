@@ -23,7 +23,7 @@ export function createLanes(J) {
 }
 // cars: [{ hw, hl, b }] half width, half length, two wheels. people: [{ x, z, r }]
 export function createTraffic(lanes, cars, { people = [], rnd = Math.random } = {}) {
-  const A = { x: 0, z: 0, h: 0 }, B = { x: 0, z: 0, h: 0 }, hold = ZONES.map(() => []), V = cars.map((c, id) => ({ id, ...c, on: false, wait: id * 0.7, L: null, s: 0, off: 0, slope: 0, curl: 0, aim: 0, v: 0, x: 0, z: 0, h: 0, lean: 0, tilt: 0, bend: 0, steer: 0, still: 0, plan: 0, dist: 0, fade: 0, why: '' }));
+  const A = { x: 0, z: 0, h: 0 }, B = { x: 0, z: 0, h: 0 }, hold = ZONES.map(() => []), V = cars.map((c, id) => ({ id, ...c, on: false, wait: id * 0.7, L: null, s: 0, off: 0, slope: 0, curl: 0, rev: 0, rest: 0, backed: 0, aim: 0, v: 0, x: 0, z: 0, h: 0, lean: 0, tilt: 0, bend: 0, steer: 0, still: 0, plan: 0, dist: 0, fade: 0, why: '' }));
   const pose = (c, first) => { const L = c.L, w = c.hl * 0.62; L.at(c.s + w, c.off + c.slope * w, A); L.at(c.s - w, c.off - c.slope * w, B); c.x = (A.x + B.x) / 2; c.z = (A.z + B.z) / 2; const h = Math.atan2(B.x - A.x, B.z - A.z); c.h = first ? h : c.h + wrap(h - c.h) * c.ease; };
   const boxes = []; let nb = 0; const box = (x, z, h, hw, hl, vx, vz, who, id) => { const b = boxes[nb] ||= {}; nb++; b.x = x; b.z = z; b.s = Math.sin(h); b.c = Math.cos(h); b.hw = hw; b.hl = hl; b.vx = vx; b.vz = vz; b.who = who; b.id = id; };
   const away = (b, x, z) => { const dx = x - b.x, dz = z - b.z, a = Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.hw), l = Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.hl); return Math.hypot(a, l); };
@@ -44,6 +44,7 @@ export function createTraffic(lanes, cars, { people = [], rnd = Math.random } = 
   const fits = (c, aim, far, g) => { const L = c.L, top = c.hl; S.off = c.off; S.slope = c.slope; S.curl = c.curl; for (let d = 0; d < far; d += 0.5) { const s = c.s + top + d, o = S.off + S.slope * top; if (s >= L.len) break; if (o + c.hw + g > L.get(L.l, s) || c.hw + g - o > L.get(L.r, s)) return false; if (g > 0.15) { const t = s - top * 2, u = S.off - S.slope * top; if (u + c.hw + g > L.get(L.l, t) || c.hw + g - u > L.get(L.r, t)) return false; } swing(S, aim, c.v, c.b, 0.5); } return true; };
   const slow = (b) => b.who !== 'car' && Math.hypot(b.vx, b.vz) < 1.6;
   function drive(c, dt, me) {
+    if (c.rev > 0) return back(c, dt); c.rest -= dt; if (c.still > 6 && !me.foot && me.v < 0.3 && c.rest < 0 && c.s > c.hl + 4 && near(c, boxes[0], c.x, c.z, c.h) < 0.9 && -(me.x - c.x) * Math.sin(c.h) - (me.z - c.z) * Math.cos(c.h) > c.hl * 0.6 && !behind(c)) { c.rev = 1.8; c.backed = 0; return; }
     const L = c.L, top = c.hl, far = 18 + c.v * c.v / 4.4 + top; let want = L.get(L.v, c.s) * c.pace, need = 0; c.why = '';
     if ((c.plan -= dt) <= 0) { c.plan = 0.2; // is there a way round somebody who is standing in the road?
       const back = Math.abs(c.off) > 0.05 || c.aim ? -top - 1.2 : 0; const d0 = clear(c, 0, 34, back), h = clear.hit;
@@ -61,15 +62,21 @@ export function createTraffic(lanes, cars, { people = [], rnd = Math.random } = 
     if (c.b && want < 0.4 && c.v < 0.4) want = 0;
     const was = c.v, up = Math.abs(c.aim) > Math.abs(c.off) + 0.3 ? 0.4 : c.b ? 2.0 : 1.5, dv = (need > 2.5 ? -Math.min(9, need * 1.15) : clamp((want - c.v) * 2.2, -7.5, up)) * dt; c.v = Math.max(0, c.v + dv); if (want === 0 && c.v < 0.12) c.v = 0; c.acc = (c.v - was) / Math.max(dt, 1e-3); c.still = c.v < 0.05 ? c.still + dt : 0;
     if (Math.abs(c.aim - c.off) > 0.2 && c.v > 0) { const home = Math.abs(c.aim) < Math.abs(c.off); clear(c, c.off, 1.5, -top - 0.6, home ? null : slow); if (clear.hit && (home || clear.hit.who === 'car')) c.aim = c.off; } // somebody alongside: stay out until they are past
-    const go = c.v * dt, off0 = c.off; swing(c, c.aim, c.v, c.b, go); c.s += go / clamp(1 - L.get(L.k, c.s) * c.off, 0.5, 2); c.dist += go; c.ease = 1 - Math.exp(-go / 0.45 - 1e-4); const h0 = c.h, x0 = c.x, z0 = c.z; pose(c); if (go > 0 && blocked(c, x0, z0)) { c.x = x0; c.z = z0; c.h = h0; c.s -= go / clamp(1 - L.get(L.k, c.s) * c.off, 0.5, 2); c.off = off0; c.v = 0; return; } if (go > 1e-3) c.bend = wrap(c.h - h0) / go; c.steer += (clamp(c.bend * c.hl * 1.25, -0.5, 0.5) - c.steer) * (1 - Math.exp(-dt * 6));
+    const go = c.v * dt, off0 = c.off; swing(c, c.aim, c.v, c.b, go); c.s += go / clamp(1 - L.get(L.k, c.s) * c.off, 0.5, 2); c.dist += go; c.ease = 1 - Math.exp(-go / 0.45 - 1e-4); const h0 = c.h, x0 = c.x, z0 = c.z; pose(c); if (go > 0 && blocked(c, x0, z0)) { c.x = x0; c.z = z0; c.h = h0; c.s -= go / clamp(1 - L.get(L.k, c.s) * c.off, 0.5, 2); c.off = off0; c.v = 0; return; } if (go > 1e-3) c.bend = wrap(c.h - h0) / go; else if (c.v < 0.05) c.bend = 0; /* standing: the wheels come straight again. Turned far in, the tyres of the car models show their gaps */ c.steer += (clamp(c.bend * c.hl * 1.25, -0.5, 0.5) - c.steer) * (1 - Math.exp(-dt * 6));
     if (c.b) { const q = c.v * 0.25, k = c.bend + L.get(L.k, c.s + q) - L.get(L.k, c.s), to = clamp(Math.atan(c.v * c.v * k / 9.81), -0.5, 0.5), W = 7; /* a rider starts to lean just before the bend, and the lean has weight: it swings over and settles, and never jerks */ let left = dt; while (left > 1e-6) { const e = Math.min(left, 1 / 60); c.tilt += ((to - c.lean) * W * W - 2 * W * c.tilt) * e; c.lean += c.tilt * e; left -= e; } } }
+  // nose to nose with somebody who does not move: after a while he backs up a little, along the way he came, and then there is room to go round
+  const behind = (c) => { const x = c.x + Math.sin(c.h) * 0.9, z = c.z + Math.cos(c.h) * 0.9; for (let i = 0; i < nb; i++) { const b = boxes[i]; if (b.id === c.id || Math.abs(b.x - x) + Math.abs(b.z - z) > 9) continue; const d = near(c, b, x, z, c.h); if (d < 0.7 && d < near(c, b, c.x, c.z, c.h)) return true; } return false; };
+  function back(c, dt) {
+    const left = c.rev, want = behind(c) || left <= 0 ? 0 : Math.min(0.9, Math.sqrt(1.2 * left) + 0.05); c.v += clamp(-want - c.v, -0.7 * dt, 1.2 * dt); const go = c.v * dt; c.rev += go; c.backed += dt; c.acc = 0; c.why = 'back'; c.s += go; c.ease = 1 - Math.exp(go / 0.45); pose(c); c.bend = 0; c.steer -= c.steer * (1 - Math.exp(-dt * 6));
+    if ((want === 0 && c.v > -0.02) || c.backed > 6) { c.v = 0; c.rev = 0; c.still = 0; c.plan = 0; c.rest = 9; }
+  }
   const dropHold = (c) => { for (const Z of hold) { const i = Z.indexOf(c); if (i >= 0) Z.splice(i, 1); } };
   // somewhere out of sight, not too near and not too far, with nobody about
   function enter(c, me, seen, first) {
     for (let t = 0; t < 14; t++) { const L = lanes[rnd() * lanes.length | 0]; if (L.who === 'b' && !c.b) continue; if (V.filter((q) => q.on && q.L === L).length >= 2) continue; const s = 6 + rnd() * (L.len - 40); L.at(s, 0, P); const e = Math.hypot(P.x - me.x, P.z - me.z); if (e < (first ? 28 : 75) || e > 230 || (!first && seen(P.x, P.z, e))) continue;
       const to = Math.cos(Math.atan2(P.x - me.x, P.z - me.z) - P.h); if (to < 0.1 && rnd() < 0.7) continue; // most of them are on their way towards you
       if (V.some((q) => q.on && Math.hypot(q.x - P.x, q.z - P.z) < 30) || L.zones.some((q) => s > q.a - 12 && s < q.b + 8)) continue;
-      Object.assign(c, { on: true, L, s, off: 0, aim: 0, slope: 0, curl: 0, v: L.get(L.v, s) * 0.8, still: 0, lean: 0, tilt: 0, bend: 0, steer: 0, acc: 0, pace: 0.86 + rnd() * 0.2, gone: false }); pose(c, true); return true; }
+      Object.assign(c, { on: true, L, s, off: 0, aim: 0, slope: 0, curl: 0, rev: 0, rest: 0, backed: 0, v: L.get(L.v, s) * 0.8, still: 0, lean: 0, tilt: 0, bend: 0, steer: 0, acc: 0, pace: 0.86 + rnd() * 0.2, gone: false }); pose(c, true); return true; }
     return false; }
   // me: { x, z, h, v, foot, bike: { x, z, h } | null }, seen(x, z, distance): could you see something appear there?
   function step(dt, me, seen) {
