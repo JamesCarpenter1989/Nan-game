@@ -129,6 +129,8 @@ const walk = (await import('./walk.js')).createWalk({ ctx, street, keys, rider, 
 let people = null; { const f = street.traffic && await Promise.race([folk, new Promise((r) => setTimeout(r, 5000))]); /* on a line that hangs the ride does not wait for them */ if (f) try { people = await f.m.createTown({ ctx, street, scene, data: f.data, me: () => { const s = bike.state, w = mode === 'walk'; who.on = w || mode === 'ride'; who.foot = w; const x = w ? walk.p.x : s.x, z = w ? walk.p.z : s.z, t = performance.now(), d = (t - who.t) / 1000; if (w && d > 0.001 && d < 0.3) { who.vx = (x - who.x) / d; who.vz = (z - who.z) / d; } else who.vx = who.vz = 0; who.t = t; who.x = x; who.z = z; who.h = s.heading; who.v = s.speed; who.bike = w ? { x: s.x, z: s.z, h: s.heading } : null; return who; } }); } catch (e) { console.warn('no townspeople', e); } }
 const who = { x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, t: 0, on: false, foot: false, bike: null }, crowd = (on) => { people?.set(on); $('townBtn').textContent = on ? 'On' : 'Off'; $('townBtn').classList.toggle('sel', on); }; crowd(kept('town') !== 'off'); $('townBtn').onclick = () => { const on = kept('town') === 'off'; kept('town', on ? 'on' : 'off'); crowd(on); };
 let simba = null; { const f = street.cafes && await Promise.race([pet, new Promise((r) => setTimeout(r, 5000))]); if (f?.data.W) try { simba = f.m.createSimba({ ctx, street, scene, data: f.data, walk, me: () => { const s = bike.state, w = mode === 'walk'; return w ? { x: walk.p.x, z: walk.p.z, v: walk.p.v, foot: true } : { x: s.x, z: s.z, v: s.speed, foot: false }; } }); } catch (e) { console.warn('no cat', e); } }
+// birds, insects, cafes and passing engines: they begin with the bike's own sound, at the first touch
+let sounds = null; if (bike.sound?.engine && !Q.has('nosounds')) import('./sounds.js').then((m) => { sounds = m.createSounds({ ctx, street, people, engine: bike.sound.engine, state: (o) => { const s = bike.state, w = mode === 'walk'; o.x = w ? walk.p.x : s.x; o.z = w ? walk.p.z : s.z; o.v = w ? 0 : Math.abs(s.speed); o.hour = wardH ?? hour; o.foot = w; } }); window.nan && (window.nan.sounds = sounds); }).catch((e) => console.warn('no sounds', e));
 function setMode(m) {
   if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; if (m === 'ride') camPos.copy(camera.position); /* the riding view carries on from here */ else camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
   if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); camOn = false; document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
@@ -187,7 +189,7 @@ function frame(now) {
   if (mode !== 'walk') rider.update(dt, { speed: s.speed, steer: s.steer, lean: s.lean, throttle: mode === 'ride' ? phys.thr : 0, brake: mode === 'ride' ? phys.brk : 0, shift: phys.shiftT > 0 ? phys.shiftDir : 0, walk: mode === 'ride' ? phys.walk : 0, walkPh: phys.walkPh });
   if (mode === 'ride') ctl.draw(dt, phys, s.speed, input);
   street.update?.(dt);
-  for (const f of ctx.updaters) f(dt, ctx);
+  for (const f of ctx.updaters) f(dt, ctx); sounds?.update(dt);
 
   if (mode === 'home') { // the title view: low, behind his right shoulder, breathing very slightly
     homeT += dt; const a = Math.sin(homeT * 0.23) * 0.07, b = Math.sin(homeT * 0.17) * 0.03, wide = innerWidth > innerHeight; camera.position.set(SPOT.eye[0] - a * 0.2, SPOT.eye[1] + b, SPOT.eye[2] + a); camera.lookAt(SPOT.at[0], SPOT.at[1], SPOT.at[2]);
@@ -264,4 +266,4 @@ try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); 
   canvas.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); if (!document.hidden) again(); }); }
 
 // test hooks
-window.nan = { town: people, simba, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { town: people, sounds, simba, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };

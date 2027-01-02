@@ -23,13 +23,22 @@ Rider: body shape derived from the MakeHuman base mesh (CC0). Motorbike, clothes
 meshoptimizer by Arseny Kapoulkine (MIT) slims the geometry and the shadow shapes.
 
 Motorbike sounds: real recordings, cut and layered into the steady loops of a big parallel twin for this game.
-- Idle, and the firing strokes in every engine loop: "Triumph start and idle" by lonemonk, freesound.org/s/107228, CC BY 3.0, by way of the ESC-50 collection by Karol J. Piczak (edited: strokes cut out, re-timed to a 270 degree crank, layered, looped)
-- Pulling and slowing: "Moto accelerating" by ElementRS2, freesound.org/s/343686, CC BY 4.0 (edited: slowed down, doubled to two cylinders, held at constant revs, looped)
-- Starter: Yamaha YBR 125 by 16HPanskaFantys_Tomas, freesound.org/s/499231, CC0 (slowed down)
+- Engine, all loops, and the starter: "sounds of triumph bonneville speedmaster motorcycle" and "riding on triumph bonneville speedmaster motorcycle" by fluctuating_frequency, freesound.org/s/622418 and freesound.org/s/622420, CC0 (edited: single strokes cut out, brought to constant revs, put in a new order, looped; above 4,400 revs sped up)
 - Side stand: "7-1 Motorcycle stand" by 16GPanskaMosnova_Lucie, freesound.org/s/498799, CC0
 - Tyres: "audi a4 b8 20tdi tyres asphalt medium speed mono" by Soundholder, freesound.org/s/425398, CC BY 3.0 (looped)
 - Wind: "Car Strong Wind Noise" by FunWithSound, freesound.org/s/439242, CC0
-Taken from the edited versions in the Saptara/Pokhara project by Sanjay Pahari (MIT), github.com/freaktopus/pokhara.
+Side stand, tyres and wind taken from the edited versions in the Saptara/Pokhara project by Sanjay Pahari (MIT), github.com/freaktopus/pokhara.
 Licences: creativecommons.org/licenses/by/4.0, creativecommons.org/licenses/by/3.0
+
+Sounds of Nan (assets/sound/nan), cut, levelled and looped from real recordings on freesound.org:
+- Night insects: "Nan Doi Phu Kha Night 01" by fundamental_harmonics, /s/437464, CC BY 4.0
+- Early morning birds: "Tropical Orchard in Spring" by Calcuttan, /s/184798, CC BY 4.0
+- Bulbul and tailorbird: "Common Tailorbird and Red-whiskered Bulbul calling" by psubhashish, /s/513872, CC BY 4.0
+- Myna: "Common Myna Bird August 2025" by enginesoundman, /s/823128, CC BY 4.0
+- Cicadas: "Cicadas on Monk's Trail, Chiang Mai, Thailand" by marc.om, /s/806572, CC0
+- Village, sweeping: "20180712 - Summer evening Prachin broom thunderstorm approaching 2" by LG, /s/462784, CC BY 4.0
+- Cafes: "Making Coffee in a Coffee Shop Siem Reap Cambodia" by FreeToUseSounds, /s/393424, CC0, and softly "Coffee Shop Ambience, Northtown Coffee, Arcata, CA" by CVLTIV8R, /s/813868, CC0
+- Scooters: "scooters pass by slow and medium speed" by kyles, /s/450702, CC0. Motorbike, idling two-wheelers, pickup: "street small town city light throaty traffic birds" by kyles, /s/405084, CC0
+- Cars: made from the tyre recording above and "Triumph start and idle" by lonemonk, /s/107228, CC BY 4.0
 
 Vehicle models: "Silver Sedan Car", "Blue Hatchback Car", "Black SUV", "Blue Pickup Truck", "Mint Green Retro Scooter", "Modern Commuter Scooter", "Delivery Motorcycle with Box", "Blue Street Motorbike" by Mint (mint.gg), CC0 1.0. Repainted, re-lit and lowered for Nan.
