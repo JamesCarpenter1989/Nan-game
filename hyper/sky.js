@@ -2,6 +2,7 @@
 // and from the same data the colour and strength of the sun, moon, sky fill and exposure. Everything is "pre-exposed": the values handed
 // out already include the eye's slow adaptation, so the renderer's own exposure stays near 1.
 import * as THREE from 'three';
+import { midday, lowerSun } from '../src/env/midday.js';
 const V3 = THREE.Vector3, C3 = THREE.Color, clamp = THREE.MathUtils.clamp, PI = Math.PI;
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lum = (c) => c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
@@ -115,7 +116,7 @@ export async function createSky(ctx, env, base, low) {
   const relAz = (a, b) => { let d = Math.abs(a - b) % (2 * PI); return d > PI ? 2 * PI - d : d; };
   function solve(h) {
     const ov = ctx.env.weather ? ctx.env.weather.overcast : 0, th = PI * (h - 6.2) / 12.4, sn = Math.sin(th);
-    S.sunDir.set(Math.cos(th) * 0.906, sn * 0.74, 0.42 + sn * 0.25); if (h < 4 || h > 20.8) S.sunDir.set(-0.5, -0.8, 0.3); S.sunDir.normalize(); const el = Math.asin(S.sunDir.y) * 180 / PI, sl = slice(el), mel = Math.asin(S.moonDir.y) * 180 / PI, ms = slice(mel); S.sunEl = el;
+    S.sunDir.set(Math.cos(th) * 0.906, sn * 0.74, 0.42 + sn * 0.25); if (h < 4 || h > 20.8) S.sunDir.set(-0.5, -0.8, 0.3); lowerSun(S.sunDir.normalize(), h); const el = Math.asin(S.sunDir.y) * 180 / PI, sl = slice(el), mel = Math.asin(S.moonDir.y) * 180 / PI, ms = slice(mel); S.sunEl = el;
     const mk = ss(-3, -10, el), sAz = Math.atan2(S.sunDir.z, S.sunDir.x), mAz = Math.atan2(S.moonDir.z, S.moonDir.x), m = ctx.env.mist, mE = m * m * (3 - 2 * m) * 0.35 + m * 0.65; S.mist = Math.pow(mE, 1.35) * (1 - (0.88 + 0.12 * S.tune) * ss(7.5, 9.0, h)) * (1 - ov * 0.3); S.night = ss(3, -6, el); S.day = 1 - S.night;
     // moonlight, tinted the way the dark-adapted eye takes it
     const MT = [0.50, 0.77, 1.55], sunT = T3('g', sl), moonT = T3('g', ms); const tw = Math.exp(0.80 * clamp(-el - 0.4, 0, 4.7)), twc = Math.pow(tw, 0.45), SK = SUNI * tw; // twilight: our eyes hold on to the last light far longer than one exposure can
@@ -139,7 +140,7 @@ export async function createSky(ctx, env, base, low) {
       const gl = 0.0018 * S.night * on; S.hor[i].x += gl; S.hor[i].y += gl * 0.6; S.hor[i].z += gl * 0.3; S.hor[i].set(g(S.hor[i].x, 0.62, 0), g(S.hor[i].y, 0.62, 1), g(S.hor[i].z, 0.62, 2)).multiplyScalar(pre); }
     S.avg.set(0, 0, 0); for (const q of S.hor) S.avg.addScaledVector(q, 1 / 8);
     // camera white balance leans a third of the way to the light, and a hair to the warm side
-    const ill = [0, 1, 2].map((c) => sun[c] * Math.max(sn, 0.03) * 0.8 + sky[c]), li = lum(ill) + 1e-6, kW = (0.10 + 0.14 * ss(8, 25, el)) * (1 - 0.9 * S.night); S.wb.set(...ill.map((v) => Math.pow(Math.max(v / li, 0.05), -kW))); S.wb.multiply(new V3(1.06 - 0.10 * S.night, 1.0, 0.915 + 0.165 * S.night)); { const g_ = ss(0, 5, el) * ss(26, 9, el); S.wb.multiply(new V3(1 + 0.085 * g_, 1, 1 - 0.13 * g_)); } S.wb.multiplyScalar(1 / lum(S.wb.toArray()));
+    const ill = [0, 1, 2].map((c) => sun[c] * Math.max(sn, 0.03) * 0.8 + sky[c]), li = lum(ill) + 1e-6, kW = (0.10 + 0.14 * ss(8, 25, el)) * (1 - 0.9 * S.night); S.wb.set(...ill.map((v) => Math.pow(Math.max(v / li, 0.05), -kW))); S.wb.multiply(new V3(1.06 - 0.10 * S.night, 1.0, 0.915 + 0.165 * S.night)); { const g_ = Math.max(ss(0, 5, el) * ss(26, 9, el), 0.45 * midday(h)); S.wb.multiply(new V3(1 + 0.085 * g_, 1, 1 - 0.13 * g_)); } S.wb.multiplyScalar(1 / lum(S.wb.toArray()));
     // clouds of the hour: clear at dawn, small cumulus by late morning, altocumulus and cirrus to catch the sunset
     const P = PU, c1 = T3('c1', sl), c2 = T3('c2', sl), mc = moonT.map((v, c) => v * mI * MT[c]); P.uS.value = (sl + 0.5) / nS; P.uM.value = (ms + 0.5) / nS; P.uSunI.value = SK * pre; P.uMoonI.value = mI * pre; P.uOv.value = ov; P.uGlow.value = 0.0032 * S.night * pre * on;
     P.uSoftC.value = ss(16, 5, el) * (1 - S.night * ss(-5, -9, el)); P.uCov.value = (0.05 + 0.13 * ss(8.2, 11, h) + 0.05 * ss(12, 15.5, h) - 0.09 * ss(17.2, 19.5, h)) * (1 - S.mist * 0.7); P.uCi.value = 0.34 + 0.28 * ss(16, 17.8, h) - 0.50 * ss(18.9, 19.8, h) + 0.15 * ss(7.6, 6.2, h); P.uAc.value = 0.12 + 0.68 * ss(16, 17.7, h) - 0.45 * ss(19, 20.2, h) + 0.25 * ss(8, 6.4, h);

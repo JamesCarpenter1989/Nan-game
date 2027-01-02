@@ -62,21 +62,17 @@ const HOURS_PER_SEC = 1 / 3600, CLOCK_STEP = 2; let owed = 0; // the light is wo
 let hour = BACK ? BACK.hour : Q.has('hour') ? +Q.get('hour') : TITLE ? SPOT.hour : 9.0;
 let clockPaused = Q.has('hour');
 const fmt = (h) => { h = ((h % 24) + 24 + 1e-6) % 24; /* 6.4 is 06:24, not 06:23 */ const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
-function setHour(h, fromSlider) {
-  if (h >= 11.5 && h < 14.5) { // daily nap
-    const prev = hour; h = (fromSlider && prev >= 14.5 && h < prev) ? 11.45 : 14.5;
-    if (!fromSlider || Math.abs(prev - h) > 0.5) toast('นอนกลางวัน · zzz', 'Nap time — you sleep through the midday sun');
-  }
+function setHour(h) {
   if (h >= 24) { h = 5.6; toast('หลับฝันดี', 'You sleep until a misty dawn'); }
   hour = h; env.setHour(h); $('clock').textContent = $('todT').textContent = fmt(h); $('hWhere').textContent = 'Mahawong Road, ' + fmt(h); ctx.lit = h > 17.4 || h < 6.6; $('tod').value = h; sunAt(h);
 }
 setHour(hour);
 const SHEETS = ['timeSheet', 'setSheet']; function sheet(id) { menu(false); for (const k of SHEETS) $(k).classList.toggle('on', k === id); document.body.classList.toggle('sheeted', !!id); if (id === 'timeSheet') $('times').querySelector('.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 $('clock').onclick = $('timeBtn').onclick = $('hTime').onclick = () => sheet('timeSheet'); $('setBtn').onclick = $('hSet').onclick = () => sheet('setSheet'); for (const b of document.querySelectorAll('.shut')) b.onclick = () => sheet(null);
-for (const [n, h] of [['Misty dawn', 6.4], ['Morning', 9], ['Afternoon', 16], ['Sunset', 18], ['Night', 19.6]]) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.dataset.h = h; b.onclick = () => setHour(h, true); $('times').append(b); }
+for (const [n, h] of [['Misty dawn', 6.4], ['Morning', 9], ['Afternoon', 16], ['Sunset', 18], ['Night', 19.6]]) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.dataset.h = h; b.onclick = () => setHour(h); $('times').append(b); }
 function menu(on = !$('menu').classList.contains('on')) { $('menu').classList.toggle('on', on); }
 $('dots').onclick = () => menu();
-$('tod').oninput = (e) => { setHour(+e.target.value, true); };
+$('tod').oninput = (e) => { setHour(+e.target.value); };
 
 // ---------- toasts / places ----------
 function toast(th, en) { const t = $('toast'); t.querySelector('.th').textContent = th || ''; t.querySelector('.en').textContent = en; t.classList.add('on'); toastT = 3.2; }
@@ -133,7 +129,7 @@ let simba = null; { const f = street.cafes && await Promise.race([pet, new Promi
 let sounds = null; if (bike.sound?.engine && !Q.has('nosounds')) import('./sounds.js').then((m) => { sounds = m.createSounds({ ctx, street, people, engine: bike.sound.engine, state: (o) => { const s = bike.state, w = mode === 'walk'; o.x = w ? walk.p.x : s.x; o.z = w ? walk.p.z : s.z; o.v = w ? 0 : Math.abs(s.speed); o.hour = wardH ?? hour; o.foot = w; } }); window.nan && (window.nan.sounds = sounds); }).catch((e) => console.warn('no sounds', e));
 function setMode(m) {
   if (m === 'viewer' && mode !== 'viewer') back = mode === 'walk' ? 'ride' : mode; const from = mode; mode = m; if (from === 'walk' && m !== 'walk') { walk.stop(); rider.group.visible = true; camera.near = 0.3; if (m === 'ride') camPos.copy(camera.position); /* the riding view carries on from here */ else camera.fov = 58; camera.updateProjectionMatrix(); } if (m !== 'ride') { toastT = 0; $('toast').classList.remove('on'); }
-  if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8, true); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH, true); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); camOn = false; document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
+  if (m === 'viewer' && from !== 'viewer') { wardH = hour; if (hour < 6.6 || hour > 17.6) setHour(8.8); } else if (m !== 'viewer' && from === 'viewer' && wardH !== null) { if (Math.abs(hour - wardH) > 0.01) setHour(wardH); wardH = null; } /* clothes are chosen by daylight */ sheet(null); ctl.release(); camOn = false; document.body.classList.toggle('viewer', m === 'viewer'); document.body.classList.toggle('home', m === 'home'); $('wardrobe').classList.toggle('on', m === 'viewer');
   if (m === 'viewer') {
     rider.setPose('stand');
     scene.add(rider.group);
@@ -146,7 +142,7 @@ function setMode(m) {
     if (from === 'ride') walk.off(); else { const s = bike.state; walk.start(s.x - Math.cos(s.heading) * 0.9, s.z + Math.sin(s.heading) * 0.9, s.heading); } camera.near = 0.05; camera.updateProjectionMatrix(); if (soundOn && from !== 'ride') bike.sound?.stand?.();
   } else {
     rider.setPose('ride'); rider.attachTo(bike);
-    if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour, true); }
+    if (m === 'home') { bike.place(SPOT.x, SPOT.z, SPOT.heading); if (phys.gear !== undefined) phys.gear = 0; bike.state.speed = 0; camHeading = SPOT.heading; if (from !== 'viewer') setHour(SPOT.hour); }
     if (m === 'ride' && from === 'home') { glide = 1; camPos.set(...SPOT.eye); camHeading = bike.state.heading; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch (e) { /* fine */ } }
     if (m === 'ride' && from !== 'home' && from !== 'walk') { camera.fov = 58; camera.updateProjectionMatrix(); }
   }
@@ -266,4 +262,4 @@ try { sessionStorage.removeItem('nanTry'); sessionStorage.removeItem('nanFix'); 
   canvas.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); if (!document.hidden) again(); }); }
 
 // test hooks
-window.nan = { town: people, sounds, simba, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h, true); }, setMode, orb, input, get mode() { return mode; } };
+window.nan = { town: people, sounds, simba, keysW: (v) => { keys.w = v; }, walk, ctl, frame, ctx, env, street, bike, rider, setHour: (h) => { clockPaused = true; setHour(h); }, setMode, orb, input, get mode() { return mode; } };
