@@ -3,6 +3,7 @@
 // stars, sun/moon DirectionalLight with one shadow map, hemisphere light, fog,
 // scene.environment (PMREM of the sky), mist billboards + light shafts (one draw call).
 import * as THREE from 'three';
+import { lowerSun } from './midday.js';
 import { SunLight } from './sunshadow.js';
 import { createPost } from './post.js';
 import { SKY_VERT, SKY_FRAG, STAR_VERT, STAR_FRAG, MIST_VERT, MIST_FRAG } from './shaders.js';
@@ -190,7 +191,7 @@ export function createEnvironment(ctx) {
 
     // Sun path for 18.8°N in December: rises ESE, culminates 48° up in the south, sets WSW.
     const th = Math.PI * (h - SUNRISE) / (SUNSET - SUNRISE), sn = Math.sin(th);
-    sunDir.set(Math.cos(th) * 0.906, sn * 0.74, 0.42 + sn * 0.25).normalize();
+    lowerSun(sunDir.set(Math.cos(th) * 0.906, sn * 0.74, 0.42 + sn * 0.25).normalize(), h);
     sunVis = sstep(-0.012, 0.075, sunDir.y);
     lowSun = sunVis * (1 - sstep(0.2, 0.5, sunDir.y));
 
